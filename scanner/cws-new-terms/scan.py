@@ -5,14 +5,15 @@ Env:   SCAN_DATA_DIR  where snapshots/, new/ and runs/ live (default: ./data nex
        SWEEP_SECONDS  time budget for the seed sweep (default 1500)
 
 Steps: sitemap snapshot + diff -> details of ids new since the last snapshot -> seed sweep
-       -> term detection -> page-1 check -> runs/YYYY-MM-DD/report.csv and summary.md
+       -> term detection -> page-1 check -> verdicts (judge.py)
+       -> runs/YYYY-MM-DD/report.csv, judged.csv and summary.md
 """
 import sys, os, json, time, csv, subprocess, collections, concurrent.futures as cf
 
 H = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, H)
 from cws import get, blobs, items
-import terms, check
+import terms, check, judge
 
 DATA = os.environ.get("SCAN_DATA_DIR", os.path.join(H, "data"))
 SWEEP = os.environ.get("SWEEP_SECONDS", "1500")
@@ -97,19 +98,20 @@ with open(R + "/report.csv", "w", newline="", encoding="utf8") as f:
                     min([r["age"] for r in nw] or [""]),
                     " | ".join(f"{r['name'][:50]} ({r['users']}, {r['age']}d)" for r in nw[:3])])
 
-# 6 short markdown summary: open terms whose newest relevant entrant is at most 7 days old come first
-opened = [s for s in out if s["big_rel"] == 0 and s["new_users"] >= 300]
-hot = [s for s in opened if min([r["age"] for r in newest(s)] or [999]) <= 7]
+# 6 verdicts (rules in judge.py) and a short markdown summary
+verdicts = judge.judge_all(out)
+judge.write_csv(verdicts, R + "/judged.csv")
+go = [v for v in verdicts if v["verdict"] == "GO"]
+watch = [v for v in verdicts if v["verdict"] == "WATCH"]
 lines = [f"# New-term scan {day}", "",
          f"New ids since last snapshot: {len(new)} (details read: {len(fresh)}). Terms checked: {len(out)}. "
-         f"Open terms (no 10k+ relevant on page 1, new entrants >= 300 users): {len(opened)}, "
-         f"of which with an entrant 7 days old or less: {len(hot)}.", "",
-         "| term | max relevant users | new entrants | their users | newest (days) | top new |",
-         "| --- | --- | --- | --- | --- | --- |"]
-for s in (hot + [x for x in opened if x not in hot])[:30]:
-    nw = newest(s)
-    top = "; ".join(f"{r['name'][:40]} ({r['users']})" for r in nw[:2]).replace("|", "/")
-    lines.append(f"| {s['q']} | {s['max_rel']} | {s['n_new']} | {s['new_users']} | "
-                 f"{min([r['age'] for r in nw] or [''])} | {top} |")
+         f"GO: {len(go)}, WATCH: {len(watch)}, SKIP: {len(verdicts) - len(go) - len(watch)}.", "",
+         "| verdict | score | term | why | leader |",
+         "| --- | --- | --- | --- | --- |"]
+for v in (go + watch)[:30]:
+    cell = lambda x: str(x).replace("|", "/")
+    lines.append(f"| {v['verdict']} | {v['score']} | {cell(v['term'])} | {cell(v['reasons'])} | {cell(v['leader'])} |")
+if not go and not watch:
+    lines.append("| - | - | nothing passed today | | |")
 open(R + "/summary.md", "w", encoding="utf8").write("\n".join(lines) + "\n")
 print("\n".join(lines[:3]))

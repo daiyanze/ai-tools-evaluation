@@ -61,6 +61,7 @@ jobs:
           name: cws-new-terms-${{ github.run_id }}
           path: |
             scanner/cws-new-terms/data/runs/*/report.csv
+            scanner/cws-new-terms/data/runs/*/judged.csv
             scanner/cws-new-terms/data/runs/*/summary.md
             scanner/cws-new-terms/data/new/*.tsv
           retention-days: 30
