@@ -1,0 +1,9 @@
+[project]
+name = "cws-new-terms-worker"
+version = "0.1.0"
+description = "Daily Chrome Web Store new-term scan on Cloudflare Workflows"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = ["workers-py"]

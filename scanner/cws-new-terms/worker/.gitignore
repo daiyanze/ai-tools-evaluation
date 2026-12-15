@@ -1,0 +1,14 @@
+# copied in by build.sh
+src/cws.py
+src/terms.py
+src/check.py
+src/judge.py
+src/seeds.py
+src/extra_terms.txt
+src/watch_terms.txt
+.venv/
+.wrangler/
+node_modules/
+python_modules/
+.venv-workers/
+pylock.toml

@@ -1,0 +1,14 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "cws-new-terms",
+  "main": "src/entry.py",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["python_workers", "python_workflows"],
+  // 07:30 JST every day
+  "triggers": { "crons": ["30 22 * * *"] },
+  // Paid plan: up to 5 minutes of CPU per step (each step uses a few seconds)
+  "limits": { "cpu_ms": 300000 },
+  "r2_buckets": [{ "binding": "SCANS", "bucket_name": "cws-new-terms" }],
+  "workflows": [{ "name": "cws-new-terms-scan", "binding": "SCAN", "class_name": "ScanWorkflow" }],
+  "observability": { "enabled": true }
+}
