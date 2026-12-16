@@ -15,7 +15,7 @@ Store layout (keys):
 """
 import asyncio, collections, csv, io, json, re, time, urllib.parse
 
-import check, cws, judge, seeds, terms
+import check, cws, judge, seeds, terms, viz
 
 STORE = "https://chromewebstore.google.com"
 BUCKETS = "abcdefghijklmnop"
@@ -214,7 +214,13 @@ async def find_terms(ctx, n_fresh, n_sweep, watch=(), max_terms=MAX_TERMS):
                                  examples=[a["name"][:60] for a in v[:3]]))
     qs = list(dict.fromkeys([t["term"] for t in cand][:max_terms] + [w for w in watch if w]))
     await write_json(ctx, ctx.tmp("qs.json"), qs)
-    return {"terms": len(qs), "items": len(allit), "fresh": len(fresh)}
+    cats = collections.Counter(nice_cat(x.get("cat")) for x in fresh.values())
+    return {"terms": len(qs), "items": len(allit), "fresh": len(fresh), "cats": cats.most_common(12)}
+
+
+def nice_cat(c):
+    c = (c or "other").split("/")[-1].replace("_", " ")
+    return c[:1].upper() + c[1:]
 
 
 # ---------------------------------------------------------------- 5 page-1 check
@@ -237,30 +243,6 @@ def newest(s):
     return sorted([r for r in s["rows"] if r["rel"] and r["age"] is not None and r["age"] <= 120],
                   key=lambda r: -r["users"])
 
-
-def esc(s):
-    return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-
-
-def render_html(day, meta, rows):
-    trs = "".join(
-        f"<tr class='{esc(v['verdict'])}'><td>{esc(v['verdict'])}</td><td>{esc(v['score'])}</td>"
-        f"<td><a href='https://chromewebstore.google.com/search/{urllib.parse.quote(v['term'])}'>{esc(v['term'])}</a></td>"
-        f"<td>{esc(v['reasons'])}</td><td>{esc(v['leader'])}</td></tr>" for v in rows)
-    if not trs:
-        trs = "<tr><td colspan='5'>Nothing passed today.</td></tr>"
-    files = "".join(f"<a href='/runs/{day}/{f}'>{f}</a> " for f in ("summary.md", "judged.csv", "report.csv", "new.txt"))
-    return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>New-term scan {day}</title><style>
-body{{font:15px/1.5 system-ui,sans-serif;max-width:1100px;margin:2rem auto;padding:0 1rem;color:#1d1d1f}}
-table{{border-collapse:collapse;width:100%}}td,th{{border-bottom:1px solid #ddd;padding:.4rem .5rem;text-align:left;vertical-align:top}}
-tr.GO td:first-child{{color:#0a7c2f;font-weight:600}}tr.WATCH td:first-child{{color:#a15c00;font-weight:600}}
-.meta{{color:#555}}a{{color:#0b57d0}}</style></head><body>
-<h1>New-term scan {day}</h1>
-<p class="meta">New ids since the last snapshot: {meta.get('new', 0)} (details read: {meta.get('fresh', 0)}).
-Terms checked: {meta.get('checked', 0)}. GO {meta.get('go', 0)}, WATCH {meta.get('watch', 0)}, SKIP {meta.get('skip', 0)}.</p>
-<table><tr><th>verdict</th><th>score</th><th>term</th><th>why</th><th>leader</th></tr>{trs}</table>
-<p class="meta">Files: {files}<br>Earlier days: <a href="/runs/">list</a></p></body></html>"""
 
 
 async def report(ctx, n_check, meta):
@@ -300,7 +282,18 @@ async def report(ctx, n_check, meta):
     await st.put_text(R + "judged.csv", jbuf.getvalue(), "text/csv; charset=utf-8")
     await st.put_text(R + "summary.md", "\n".join(lines) + "\n", "text/markdown; charset=utf-8")
     await st.put_text(R + "new.txt", await st.get_text(ctx.tmp("new.txt")) or "")
-    await st.put_text(R + "index.html", render_html(ctx.day, meta, (go + watch)[:50]), "text/html; charset=utf-8")
+    meta_day = {k: meta.get(k) for k in ("new", "fresh", "checked", "go", "watch", "skip", "ids", "gone")}
+    await write_json(ctx, R + "meta.json", meta_day)
+    history = []
+    for key in await st.list("runs/"):
+        if key.endswith("/meta.json"):
+            d = key.split("/")[1]
+            m = meta_day if d == ctx.day else await read_json(ctx, key, {})
+            history.append((d, int(m.get("new") or 0)))
+    history = sorted(history)[-30:]
+    by_term = {s["q"]: s for s in out}
+    html = viz.page(ctx.day, meta, verdicts, by_term, history, [tuple(c) for c in meta.get("cats") or []])
+    await st.put_text(R + "index.html", html, "text/html; charset=utf-8")
     await write_json(ctx, "latest.json", dict(meta, day=ctx.day, finished=int(time.time())))
     return meta
 
@@ -358,6 +351,7 @@ async def run_all(do, store, fetch_text, day, run, extra=(), watch=(), max_queri
         meta["sweep_errors"] += r["errors"]
 
     t = await do("terms", lambda: find_terms(ctx, n_det, n_sw, watch, max_terms))
+    meta["cats"] = t["cats"]
     n_chk = batches(t["terms"], CHECKS_PER_STEP)
     meta["check_errors"] = 0
     for k in range(n_chk):
