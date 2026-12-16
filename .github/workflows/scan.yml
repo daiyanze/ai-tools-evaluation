@@ -8,7 +8,7 @@ concurrency: scan
 jobs:
   scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 120
     env:
       DATA_REPO: ${{ vars.DATA_REPO || 'daiyanze/cws-new-terms-data' }}
       DATA_REPO_TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
