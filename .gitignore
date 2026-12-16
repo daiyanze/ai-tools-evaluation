@@ -1,0 +1,7 @@
+node_modules/
+dist/
+public/
+data/
+.wrangler/
+.dev.vars
+scanner/cws-new-terms/worker/

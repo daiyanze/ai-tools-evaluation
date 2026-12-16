@@ -1,0 +1,39 @@
+name: deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency: deploy
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      VIEW_PASSWORD: ${{ secrets.VIEW_PASSWORD }}
+    steps:
+      - name: Skip when Cloudflare secrets are missing
+        id: gate
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "Cloudflare secrets not set; skipping deploy." >> "$GITHUB_STEP_SUMMARY"
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.gate.outputs.go == 'true'
+        uses: actions/checkout@v4
+      - if: steps.gate.outputs.go == 'true'
+        uses: oven-sh/setup-bun@v2
+      - if: steps.gate.outputs.go == 'true'
+        run: bun install --frozen-lockfile
+      - name: Create R2 bucket and queue (first run only)
+        if: steps.gate.outputs.go == 'true'
+        run: |
+          bunx wrangler r2 bucket create cws-new-terms || true
+          bunx wrangler queues create cws-new-terms-fetch || true
+      - if: steps.gate.outputs.go == 'true'
+        run: bun run deploy
+      - name: Set page password
+        if: steps.gate.outputs.go == 'true' && env.VIEW_PASSWORD != ''
+        run: printf '%s' "$VIEW_PASSWORD" | bunx wrangler secret put VIEW_PASSWORD
