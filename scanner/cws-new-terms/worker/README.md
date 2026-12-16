@@ -13,10 +13,13 @@ Data lives in the R2 bucket `cws-new-terms`:
 | `snap/<day>/<a-p>.txt` | sorted extension ids from the sitemap, by first letter (today's and the previous one are kept) |
 | `runs/<day>/` | `index.html`, `summary.md`, `judged.csv`, `report.csv`, `new.txt` (kept 30 days) |
 | `latest.json` | counts of the last finished run |
+| `index/days.json`, `index/terms.json` | per-day counts and per-term daily metrics (90 days), for the overview and trends |
 
 The Worker also serves the results, behind a password (HTTP Basic, any user name, the password is the `VIEW_PASSWORD` secret):
 
-- `GET /`: the latest result page
+- `GET /`: overview: pick a day, filter a date range, daily counts and one row per day
+- `GET /trends`: keyword trends: every checked term with a status (new / rising / flat / taken / not seen today), sparkline, filters and sorting, and a chart comparing up to 3 terms
+- `GET /runs/<day>/index.html`: one day's result page with charts
 - `GET /runs/`: earlier days
 - `POST /run`: start a scan now (`?max_queries=100` for a quick test)
 - `GET /status?id=...`: progress of a run

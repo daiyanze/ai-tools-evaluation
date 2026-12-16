@@ -28,6 +28,7 @@ MAX_TERMS = 400
 MIN_IDS = 300000
 CONCURRENCY = 6  # Workers allow 6 simultaneous outbound connections per invocation
 KEEP_RUNS_DAYS = 30
+TREND_DAYS = 90  # days kept in index/days.json and index/terms.json
 SLIM = ("id", "name", "users", "cat", "site", "created", "rating", "nr")
 
 
@@ -283,14 +284,27 @@ async def report(ctx, n_check, meta):
     await st.put_text(R + "summary.md", "\n".join(lines) + "\n", "text/markdown; charset=utf-8")
     await st.put_text(R + "new.txt", await st.get_text(ctx.tmp("new.txt")) or "")
     meta_day = {k: meta.get(k) for k in ("new", "fresh", "checked", "go", "watch", "skip", "ids", "gone")}
+    top = (go + watch)[:1]
+    meta_day["top"] = top[0]["term"] if top else ""
     await write_json(ctx, R + "meta.json", meta_day)
-    history = []
-    for key in await st.list("runs/"):
-        if key.endswith("/meta.json"):
-            d = key.split("/")[1]
-            m = meta_day if d == ctx.day else await read_json(ctx, key, {})
-            history.append((d, int(m.get("new") or 0)))
-    history = sorted(history)[-30:]
+    # day index (for the overview) and term index (for trends), both kept for TREND_DAYS
+    days = await read_json(ctx, "index/days.json", {})
+    days[ctx.day] = meta_day
+    days = {d: days[d] for d in sorted(days)[-TREND_DAYS:]}
+    await write_json(ctx, "index/days.json", days)
+    idx = await read_json(ctx, "index/terms.json", {})
+    vmap = {v["term"]: v for v in verdicts}
+    for s in out:
+        ents = viz.entrants(s)
+        v = vmap.get(s["q"], {})
+        idx.setdefault(s["q"], {})[ctx.day] = [len(ents), sum(r["users"] for r in ents),
+                                                ents[0]["users"] if ents else 0, s["big_rel"],
+                                                (v.get("verdict") or "S")[0], v.get("score", 0)]
+    keep = set(days)
+    idx = {t: {d: m for d, m in ds.items() if d in keep} for t, ds in idx.items()}
+    idx = {t: ds for t, ds in idx.items() if ds}
+    await write_json(ctx, "index/terms.json", idx)
+    history = [(d, int(days[d].get("new") or 0)) for d in sorted(days)][-30:]
     by_term = {s["q"]: s for s in out}
     html = viz.page(ctx.day, meta, verdicts, by_term, history, [tuple(c) for c in meta.get("cats") or []])
     await st.put_text(R + "index.html", html, "text/html; charset=utf-8")

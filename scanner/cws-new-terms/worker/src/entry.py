@@ -2,7 +2,8 @@
 
 - Cron (22:30 UTC = 07:30 JST) starts one Workflow instance per day, id "scan-YYYY-MM-DD".
 - The Workflow runs pipeline.run_all, one step per batch, with data in the R2 bucket SCANS.
-- GET  /                       latest result page (password protected, HTTP Basic, any user name)
+- GET  /                       overview: pick a day, daily counts (password protected, HTTP Basic, any user name)
+- GET  /trends                 keyword trends: status, sparkline, filters, compare up to 3 terms
 - GET  /runs/                  list of days with results
 - GET  /runs/<day>/<file>      a result file (index.html, summary.md, judged.csv, report.csv, new.txt)
 - POST /run                    start a scan now (?max_queries=N for a quick test)
@@ -15,6 +16,7 @@ from urllib.parse import urlparse, parse_qs
 from workers import Response, WorkerEntrypoint, WorkflowEntrypoint, fetch
 
 import pipeline
+import viz
 
 HERE = Path(__file__).parent
 HEADERS = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36",
@@ -135,11 +137,15 @@ class Default(WorkerEntrypoint):
             inst = await self.env.SCAN.get(q.get("id", [""])[0])
             return Response(json.dumps(await inst.status(), default=str), headers={"Content-Type": "application/json"})
 
+        html = {"Content-Type": "text/html; charset=utf-8"}
         if path in ("/", "/index.html"):
-            latest = json.loads(await store.get_text("latest.json") or "{}")
-            if not latest.get("day"):
-                return Response("No finished scan yet. POST /run to start one.", headers={"Content-Type": "text/plain"})
-            path = f"/runs/{latest['day']}/index.html"
+            days = json.loads(await store.get_text("index/days.json") or "{}")
+            return Response(viz.overview_page(days), headers=html)
+
+        if path == "/trends":
+            days = json.loads(await store.get_text("index/days.json") or "{}")
+            terms = json.loads(await store.get_text("index/terms.json") or "{}")
+            return Response(viz.trends_page(terms, days), headers=html)
 
         if path == "/runs/":
             days = sorted({k.split("/")[1] for k in await store.list("runs/")}, reverse=True)

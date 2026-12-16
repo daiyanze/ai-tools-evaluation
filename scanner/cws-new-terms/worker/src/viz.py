@@ -81,9 +81,9 @@ def nice_max(v):
     return 10 * p
 
 
-def bars_by_day(history):
+def bars_by_day(history, W=460, H=190):
     """history: list of (day, new_count), oldest first."""
-    W, H, L, B, T = 460, 190, 44, 26, 10
+    L, B, T = 44, 26, 10
     if not history:
         return "<p class='meta'>No runs yet.</p>"
     step = nice_max(max(v for _, v in history) / 4)
@@ -197,7 +197,7 @@ def page(day, meta, verdicts, stats_by_term, history, cats):
         terms_html.append(
             f"<div class='card term'><h3><span class='badge {esc(v['verdict'])}'>{esc(v['verdict'])}</span>"
             f"<a href='https://chromewebstore.google.com/search/{q}'>{esc(v['term'])}</a> "
-            f"<span class='meta'>score {esc(v['score'])}</span></h3><p class='why'>{esc(v['reasons'])}</p>"
+            f"<span class='meta'>score {esc(v['score'])} · <a href='/trends?t={q}'>trend</a></span></h3><p class='why'>{esc(v['reasons'])}</p>"
             f"{wave(rows) if rows else '<p class=meta>No entrants.</p>'}"
             f"<details><summary>Entrants table</summary><table><tr><th>extension</th><th class='n'>users</th>"
             f"<th class='n'>days</th></tr>{tbl}</table></details></div>")
@@ -232,3 +232,189 @@ def page(day, meta, verdicts, stats_by_term, history, cats):
 {vt or "<tr><td colspan=5>Nothing passed today.</td></tr>"}</table></div>
 <p class="meta">Files: {files} · Earlier days: <a href="/runs/">list</a></p>
 </div><div id="tip" role="tooltip"></div><script>{JS}</script></body></html>"""
+
+
+# ---------------------------------------------------------------- overview and trends
+
+NAV = "<nav class='nav'><a href='/'>Overview</a><a href='/trends'>Keyword trends</a><a href='/runs/'>All files</a></nav>"
+CSS_MORE = """
+.nav{display:flex;gap:1rem;margin-bottom:1rem;font-size:.9rem}.nav a{text-decoration:none}
+.controls{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin:.6rem 0}
+.controls label{color:var(--text-secondary);font-size:.85rem}
+select,input[type=search],input[type=date]{font:inherit;font-size:.9rem;padding:.3rem .5rem;border:1px solid var(--axis);border-radius:6px;
+ background:var(--surface-1);color:var(--text-primary)}
+.st{font-size:.8rem;padding:.05rem .45rem;border-radius:99px;background:var(--surface-1);border:1px solid var(--grid);white-space:nowrap}
+.st.rising,.st.new{font-weight:650}
+tr.sel td{background:var(--surface-1)}
+.chip{display:inline-flex;align-items:center;gap:.35rem;margin-right:.8rem;font-size:.9rem}
+.chip i{display:inline-block;width:14px;height:2px}
+.spark path{fill:none;stroke:var(--series-1);stroke-width:1.5}
+.ln{fill:none;stroke-width:2}.s1{stroke:var(--series-1)}.s2{stroke:var(--series-2)}.s3{stroke:var(--series-3)}
+.pt1{fill:var(--series-1)}.pt2{fill:var(--series-2)}.pt3{fill:var(--series-3)}
+.xh{stroke:var(--axis);stroke-width:1}
+th.sort{cursor:pointer}
+"""
+
+
+def shell(title, body, script=""):
+    css = CSS.replace("--series-2:#f47230;", "--series-2:#f47230;--series-3:#00b894;").replace(
+        "--series-2:#e76624;", "--series-2:#e76624;--series-3:#00a888;") + CSS_MORE
+    return (f"<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+            f"<title>{esc(title)}</title><style>{css}</style></head><body><div class='viz-root'>{NAV}{body}</div>"
+            f"<div id='tip' role='tooltip'></div><script>{JS}{script}</script></body></html>")
+
+
+def js_json(obj):
+    return json.dumps(obj, ensure_ascii=False).replace("</", "<\\/")
+
+
+def overview_page(days):
+    """days: {day: meta}. A day picker, the daily bars and one row per day."""
+    ds = sorted(days)
+    if not ds:
+        return shell("New-term scan", "<h1>New-term scan</h1><p class='meta'>No finished scan yet.</p>")
+    latest = ds[-1]
+    opts = "".join(f"<option value='{esc(d)}'>{esc(d)}</option>" for d in reversed(ds))
+    def top_link(t):
+        return f"<a href='/trends?t={urllib.parse.quote(t)}'>{esc(t)}</a>" if t else ""
+
+    rows = "".join(
+        f"<tr><td><a href='/runs/{esc(d)}/index.html'>{esc(d)}</a></td><td class='n'>{fmt(m.get('new'))}</td>"
+        f"<td class='n'>{fmt(m.get('gone'))}</td><td class='n'>{fmt(m.get('checked'))}</td>"
+        f"<td class='n'>{m.get('go') or 0}</td><td class='n'>{m.get('watch') or 0}</td><td>{top_link(m.get('top'))}</td></tr>"
+        for d, m in ((d, days[d]) for d in reversed(ds)))
+    m = days[latest]
+    tiles = "".join(f"<div class='tile {c}'><div class='v'>{esc(v)}</div><div class='l'>{esc(l)}</div></div>" for c, v, l in (
+        ("", fmt(m.get("new")), f"new extensions on {latest}"),
+        ("", len(ds), "days scanned"),
+        ("go", sum(int(days[d].get("go") or 0) for d in ds), "GO terms, all days"),
+        ("watch", sum(int(days[d].get("watch") or 0) for d in ds), "WATCH terms, all days")))
+    body = f"""<h1>New-term scan</h1>
+<p class="sub">Daily scan of the Chrome Web Store. Latest run: <a href="/runs/{esc(latest)}/index.html">{esc(latest)}</a>.</p>
+<div class="tiles">{tiles}</div>
+<div class="controls"><label for="day">Open a day</label><select id="day">{opts}</select>
+<label for="from">or show days from</label><input type="date" id="from" min="{esc(ds[0])}" max="{esc(latest)}" value="{esc(ds[0])}">
+<label for="to">to</label><input type="date" id="to" min="{esc(ds[0])}" max="{esc(latest)}" value="{esc(latest)}"></div>
+<h2>New extensions per day</h2><div class="card">{bars_by_day([(d, int(days[d].get('new') or 0)) for d in ds][-30:], W=1000, H=220)}</div>
+<h2>Every day</h2>
+<div class="card"><table id="days"><tr><th>day</th><th class='n'>new</th><th class='n'>delisted</th><th class='n'>terms checked</th>
+<th class='n'>GO</th><th class='n'>WATCH</th><th>top term</th></tr>{rows}</table></div>"""
+    script = """
+document.getElementById('day').addEventListener('change',e=>{location.href='/runs/'+e.target.value+'/index.html'});
+function rng(){const f=document.getElementById('from').value,t=document.getElementById('to').value;
+ document.querySelectorAll('#days tr').forEach((tr,i)=>{if(!i)return;const d=tr.cells[0].textContent;tr.hidden=(f&&d<f)||(t&&d>t)})}
+document.getElementById('from').addEventListener('change',rng);document.getElementById('to').addEventListener('change',rng);
+"""
+    return shell("New-term scan", body, script)
+
+
+TRENDS_JS = r"""
+const D=JSON.parse(document.getElementById('data').textContent);
+const days=D.days, L=days[days.length-1], M={n:0,u:1,lu:2};
+const NAMES={u:'Users of new entrants (total)',n:'New entrants on page 1',lu:'Leader users'};
+const terms=Object.entries(D.terms).map(([t,ds])=>{
+ const ks=Object.keys(ds).sort(), last=ds[ks[ks.length-1]], first=ks[0];
+ const back=ds[ks[Math.max(0,ks.length-4)]];
+ const du=last[1]-back[1];
+ const age=days.indexOf(L)-days.indexOf(first);
+ let st='flat';
+ if(ks[ks.length-1]<L) st='gone'; else if(last[3]>0) st='taken';
+ else if(age<=2) st='new'; else if(du>=Math.max(20,back[1]*0.2)) st='rising';
+ return {t,ds,ks,last,first,du,st,v:last[4]}});
+const STN={new:'new',rising:'rising',flat:'flat',taken:'taken',gone:'not seen today'};
+let sel=new URLSearchParams(location.search).getAll('t').filter(t=>D.terms[t]).slice(0,3);
+let sortKey='du', sortDir=-1;
+const $=id=>document.getElementById(id);
+function el(tag,attrs,txt){const e=document.createElement(tag);for(const k in attrs||{})e.setAttribute(k,attrs[k]);if(txt!=null)e.textContent=txt;return e}
+function NS(tag,attrs){const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const k in attrs||{})e.setAttribute(k,attrs[k]);return e}
+function fmt(n){n=Math.round(n||0);return n>=10000?(n/1000).toFixed(1).replace('.0','')+'k':n.toLocaleString('en-US')}
+function spark(x){const W=90,H=22,vals=days.filter(d=>x.ds[d]).map(d=>x.ds[d][1]);const s=NS('svg',{viewBox:`0 0 ${W} ${H}`,class:'spark',width:W,height:H});
+ if(vals.length<2){s.append(NS('circle',{cx:W-3,cy:H/2,r:2,fill:'var(--series-1)'}));return s}
+ const mx=Math.max(...vals,1),mn=Math.min(...vals);const p=vals.map((v,i)=>`${i?'L':'M'}${(3+i*(W-6)/(vals.length-1)).toFixed(1)},${(H-3-(H-6)*(v-mn)/Math.max(mx-mn,1)).toFixed(1)}`).join('');
+ s.append(NS('path',{d:p}));return s}
+function table(){
+ const q=$('q').value.trim().toLowerCase(), f=$('st').value, vf=$('vf').value;
+ let rows=terms.filter(x=>(!q||x.t.includes(q))&&(!f||x.st===f)&&(!vf||x.v===vf));
+ const key={du:x=>x.du,u:x=>x.last[1],n:x=>x.last[0],first:x=>x.first,t:x=>x.t}[sortKey];
+ rows.sort((a,b)=>{const A=key(a),B=key(b);return (A<B?-1:A>B?1:0)*sortDir});
+ const tb=$('tb');tb.textContent='';
+ $('count').textContent=rows.length+' of '+terms.length+' terms';
+ for(const x of rows.slice(0,300)){
+  const tr=el('tr',{class:sel.includes(x.t)?'sel':''});
+  const cb=el('input',{type:'checkbox','aria-label':'compare '+x.t});cb.checked=sel.includes(x.t);
+  cb.addEventListener('change',()=>{if(cb.checked){sel.push(x.t);if(sel.length>3)sel.shift()}else sel=sel.filter(t=>t!==x.t);update()});
+  const c0=el('td');c0.append(cb);
+  const c1=el('td');const a=el('a',{href:'https://chromewebstore.google.com/search/'+encodeURIComponent(x.t)},x.t);c1.append(a);
+  const c2=el('td');c2.append(el('span',{class:'st '+x.st},STN[x.st]));
+  const c3=el('td');c3.append(spark(x));
+  tr.append(c0,c1,c2,c3,el('td',{class:'n'},fmt(x.last[1])),el('td',{class:'n'},(x.du>0?'+':'')+fmt(x.du)),
+   el('td',{class:'n'},x.last[0]),el('td',{class:'n'},fmt(x.last[2])),el('td',{},x.first),el('td',{},{G:'GO',W:'WATCH',S:'SKIP'}[x.v]||''));
+  tb.append(tr)}}
+function chart(){
+ const box=$('cmp');box.textContent='';const leg=$('leg');leg.textContent='';
+ if(!sel.length){box.append(el('p',{class:'meta'},'Tick up to 3 terms in the table to compare them here.'));return}
+ const m=$('metric').value, idx=M[m], logy=m!=='n';
+ const W=900,H=260,Lp=48,R=150,T=12,B=28;
+ const xs=days, xi=d=>Lp+(W-Lp-R)*(xs.length<2?1:xs.indexOf(d)/(xs.length-1));
+ const all=sel.flatMap(t=>xs.filter(d=>D.terms[t][d]).map(d=>D.terms[t][d][idx]));
+ const mx=Math.max(...all,logy?10:5);
+ const yv=v=>logy?Math.log10(v+1)/Math.log10(mx+1):v/mx;
+ const yi=v=>T+(H-T-B)*(1-yv(v));
+ const s=NS('svg',{viewBox:`0 0 ${W} ${H}`,role:'img','aria-label':NAMES[m]});
+ const ticks=logy?[...Array(Math.ceil(Math.log10(mx+1))+1).keys()].map(p=>p?10**p:0).filter(v=>v<=mx*1.01||v===0):[0,mx/2,mx].map(Math.round);
+ for(const v of ticks){s.append(NS('line',{class:'gl',x1:Lp,x2:W-R,y1:yi(v),y2:yi(v)}));const tx=NS('text',{x:Lp-6,y:yi(v)+4,'text-anchor':'end'});tx.textContent=fmt(v);s.append(tx)}
+ const every=Math.max(1,Math.ceil(xs.length/8));
+ xs.forEach((d,i)=>{if(i%every&&i!==xs.length-1)return;const tx=NS('text',{x:xi(d),y:H-8,'text-anchor':'middle'});tx.textContent=d.slice(5);s.append(tx)});
+ s.append(NS('line',{class:'ax',x1:Lp,x2:W-R,y1:H-B,y2:H-B}));
+ const ends=[];
+ sel.forEach((t,k)=>{const pts=xs.filter(d=>D.terms[t][d]).map(d=>[xi(d),yi(D.terms[t][d][idx])]);
+  if(pts.length>1)s.append(NS('path',{class:'ln s'+(k+1),d:pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+','+p[1].toFixed(1)).join('')}));
+  for(const p of pts)s.append(NS('circle',{class:'pt'+(k+1),cx:p[0],cy:p[1],r:4,stroke:'var(--surface-2)','stroke-width':2}));
+  if(pts.length)ends.push([pts[pts.length-1][1],t,k]);
+  const c=el('span',{class:'chip'});const i=el('i');i.style.background=`var(--series-${k+1})`;c.append(i,document.createTextNode(t));leg.append(c)});
+ ends.sort((a,b)=>a[0]-b[0]);let lastY=-99;
+ for(const [y0,t,k] of ends){const y=Math.max(y0+4,lastY+14);lastY=y;const tx=NS('text',{x:W-R+8,y:y,class:'lbl'});tx.textContent=t.length>20?t.slice(0,19)+'…':t;s.append(tx)}
+ const xh=NS('line',{class:'xh',y1:T,y2:H-B,visibility:'hidden'});s.append(xh);
+ const hit=NS('rect',{x:Lp,y:T,width:W-Lp-R,height:H-T-B,fill:'transparent'});s.append(hit);
+ hit.addEventListener('pointermove',e=>{const r=s.getBoundingClientRect(),px=(e.clientX-r.left)*W/r.width;
+  let best=xs[0],bd=1e9;for(const d of xs){const dd=Math.abs(xi(d)-px);if(dd<bd){bd=dd;best=d}}
+  xh.setAttribute('x1',xi(best));xh.setAttribute('x2',xi(best));xh.setAttribute('visibility','visible');
+  tip.textContent='';tip.append(el('b',{},best));
+  sel.forEach((t,k)=>{const v=D.terms[t][best];const row=el('div');const i=el('i');i.style.cssText=`display:inline-block;width:10px;height:2px;margin-right:6px;vertical-align:3px;background:var(--series-${k+1})`;
+   const strong=el('strong',{},v?fmt(v[idx]):'–');row.append(i,strong,document.createTextNode(' '+t));tip.append(row)});
+  tip.style.display='block';tip.style.left=Math.min(e.clientX+12,innerWidth-tip.offsetWidth-8)+'px';tip.style.top=Math.max(e.clientY-tip.offsetHeight-10,8)+'px'});
+ hit.addEventListener('pointerleave',()=>{tip.style.display='none';xh.setAttribute('visibility','hidden')});
+ box.append(s)}
+function update(){const u=new URL(location);u.searchParams.delete('t');sel.forEach(t=>u.searchParams.append('t',t));history.replaceState(null,'',u);table();chart()}
+['q','st','vf'].forEach(id=>$(id).addEventListener('input',table));$('metric').addEventListener('change',chart);
+document.querySelectorAll('th.sort').forEach(th=>th.addEventListener('click',()=>{const k=th.dataset.k;sortDir=(sortKey===k)?-sortDir:(k==='t'?1:-1);sortKey=k;table()}));
+if(!sel.length){sel=terms.filter(x=>x.v==='G'||x.v==='W').sort((a,b)=>b.last[5]-a.last[5]).slice(0,2).map(x=>x.t)}
+update();
+"""
+
+
+def trends_page(terms_idx, days):
+    """terms_idx: {term: {day: [entrants, users_total, leader_users, n_10k, verdict_letter, score]}}."""
+    ds = sorted(days)
+    data = {"days": ds, "terms": terms_idx}
+    body = f"""<h1>Keyword trends</h1>
+<p class="sub">Every term the scan has checked, tracked day by day over the last {len(ds)} day(s). Each number is about the relevant extensions
+launched in the last 120 days that show on page 1 of the store search for the term.
+Status: <b>new</b> = first seen in the last 2 days; <b>rising</b> = their total users grew by 20%+ (and 20+) over the last 3 checks;
+<b>taken</b> = a relevant extension with 10,000+ users is on page 1; <b>not seen today</b> = no longer detected.</p>
+<h2>Compare</h2>
+<div class="controls"><label for="metric">Measure</label><select id="metric">
+<option value="u">Users of new entrants (total)</option><option value="n">New entrants on page 1</option><option value="lu">Leader users</option></select>
+<span id="leg"></span></div>
+<div class="card" id="cmp"></div>
+<h2>All terms</h2>
+<div class="controls"><input type="search" id="q" placeholder="Filter terms" aria-label="Filter terms">
+<label for="st">Status</label><select id="st"><option value="">any</option><option value="new">new</option><option value="rising">rising</option>
+<option value="flat">flat</option><option value="taken">taken</option><option value="gone">not seen today</option></select>
+<label for="vf">Verdict today</label><select id="vf"><option value="">any</option><option value="G">GO</option><option value="W">WATCH</option><option value="S">SKIP</option></select>
+<span class="meta" id="count"></span></div>
+<div class="card"><table><thead><tr><th>compare</th><th class="sort" data-k="t">term</th><th>status</th><th>users trend</th>
+<th class="n sort" data-k="u">users</th><th class="n sort" data-k="du">3-check change ▾</th><th class="n sort" data-k="n">entrants</th>
+<th class="n">leader</th><th class="sort" data-k="first">first seen</th><th>verdict</th></tr></thead><tbody id="tb"></tbody></table></div>
+<script type="application/json" id="data">{js_json(data)}</script>"""
+    return shell("Keyword trends", body, TRENDS_JS)

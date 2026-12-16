@@ -88,6 +88,14 @@ async def main():
                                   extra=lines("extra_terms.txt"), watch=lines("watch_terms.txt"),
                                   max_queries=a.max_queries)
     print("done in", int(time.time() - t0), "s:", meta)
+    # the two pages the Worker renders on request, for a local look
+    import json, viz
+    st = DirStore(a.data)
+    days = json.loads(await st.get_text("index/days.json") or "{}")
+    terms = json.loads(await st.get_text("index/terms.json") or "{}")
+    await st.put_text("preview/overview.html", viz.overview_page(days))
+    await st.put_text("preview/trends.html", viz.trends_page(terms, days))
+    print("preview pages in", os.path.join(a.data, "preview"))
 
 
 if __name__ == "__main__":
