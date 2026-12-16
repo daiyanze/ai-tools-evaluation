@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Serves the result pages only. The scan runs in GitHub Actions (bun run scan); deploy.yml
+  // rebuilds and uploads the pages with the latest data every day at 08:00 JST.
+  "name": "cws-new-terms",
+  // Bun bundles (scripts/build.ts); wrangler uploads dist/ as it is
+  "main": "dist/index.js",
+  "no_bundle": true,
+  "rules": [{ "type": "ESModule", "globs": ["**/*.js"] }],
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "public",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    // every request goes through the Worker first, so the password covers the pages and data too
+    "run_worker_first": true
+  },
+  "observability": { "enabled": true }
+}
