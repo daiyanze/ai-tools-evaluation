@@ -34,9 +34,8 @@ const runner: Runner = {
   },
   async dispatch(name, jobs) {
     const t = performance.now();
-    // each batch opens SCAN.connections connections: 3 batches at once = 18 requests in flight.
-    // More gets the runner's IP blocked by the store (2026-12-17: 36 in flight, every check search came back empty).
-    const res = await pool(jobs.map((j) => () => runJob(c, j)), 3);
+    // one batch at a time, SCAN.connections (4) requests in flight: we scan once a day, so slow and polite
+    const res = await pool(jobs.map((j) => () => runJob(c, j)), 1);
     const errors = res.reduce((s, r) => s + (r?.errors ?? 1), 0);
     console.log(`${name.padEnd(18)} ${((performance.now() - t) / 1000).toFixed(1).padStart(6)}s  ${jobs.length} batches, ${errors} errors${errors && firstError.msg ? ` (first: ${firstError.msg})` : ""}`);
   },

@@ -42,16 +42,27 @@ const tmp = (c: { run: string }, ...p: (string | number)[]) => ["tmp", c.run, ..
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const SLIM = (x: Item): Item => ({ id: x.id, name: x.name, users: x.users, cat: x.cat, site: x.site, created: x.created, rating: x.rating, nr: x.nr });
 
-async function get(c: Ctx, url: string, tries = 3): Promise<string> {
+/** First error seen in this process, kept so the log can say why fetches failed. */
+export const firstError: { msg?: string } = {};
+
+/**
+ * Fetch a page, up to SCAN.retries tries, SCAN.retryDelayMs apart. `check` can reject a 200 page
+ * (a block page with no store data). A 404 is final: the extension is gone.
+ */
+async function get(c: Ctx, url: string, check?: (html: string) => void): Promise<string> {
   let last: unknown;
-  for (let t = 0; t < tries; t++) {
+  for (let t = 0; t < SCAN.retries; t++) {
+    if (t) await sleep(SCAN.retryDelayMs);
     try {
-      return await c.fetchText(url);
+      const html = await c.fetchText(url);
+      check?.(html);
+      return html;
     } catch (e) {
       last = e;
-      await sleep(1500 + 3000 * t);
+      if (String(e).includes("HTTP 404")) break;
     }
   }
+  firstError.msg ??= String(last instanceof Error ? last.message : last);
   throw last;
 }
 
@@ -73,8 +84,6 @@ export async function pool<T>(fns: (() => Promise<T>)[], limit = SCAN.connection
   return out;
 }
 
-/** First error seen in this process, kept so the log can say why fetches failed. */
-export const firstError: { msg?: string } = {};
 
 /** A store page with no data blobs is a block or captcha page, not an empty result: fail it so it is retried and counted. */
 function storePage(html: string, url: string) {
@@ -85,20 +94,7 @@ function storePage(html: string, url: string) {
   return html;
 }
 
-async function getPage(c: Ctx, url: string) {
-  try {
-    return storePage(await get(c, url), url);
-  } catch (e) {
-    // one slower retry: blocks are usually short
-    await sleep(8000);
-    try {
-      return storePage(await get(c, url, 1), url);
-    } catch (e2) {
-      firstError.msg ??= String(e2 instanceof Error ? e2.message : e2);
-      throw e2;
-    }
-  }
-}
+const getPage = (c: Ctx, url: string) => get(c, url, (h) => void storePage(h, url));
 
 const search = (c: Ctx, q: string) => getPage(c, `${c.base}/search/${encodeURIComponent(q)}?hl=en`).then(parseItems);
 export const sweepQueries = () => seedQueries();
@@ -106,7 +102,7 @@ export const sweepQueries = () => seedQueries();
 // ---------------------------------------------------------------- start and batches
 
 export async function start(c: Ctx) {
-  const shards = shardUrls(await get(c, `${c.base}/sitemap`, 4)).map((u) => u.replace("https://chromewebstore.google.com", c.base));
+  const shards = shardUrls(await get(c, `${c.base}/sitemap`)).map((u) => u.replace("https://chromewebstore.google.com", c.base));
   // the newest snapshot before this day, so re-running a day compares with the day before
   const prev = (await c.store.list("snap/")).map((k) => k.match(/^snap\/(\d{4}-\d{2}-\d{2})\.txt$/)?.[1]).filter((d): d is string => !!d && d < c.day).sort().pop() ?? "";
   return { shards, prev };
@@ -116,7 +112,7 @@ export async function start(c: Ctx) {
 export async function runJob(c: Ctx, job: Job): Promise<{ ok: boolean; errors: number; n: number }> {
   let part: Part<unknown>;
   if (job.kind === "shards") {
-    const res = await pool(job.urls!.map((u) => () => get(c, u, 4).then(shardIds)));
+    const res = await pool(job.urls!.map((u) => () => get(c, u).then(shardIds)));
     const ids = res.flatMap((r) => r ?? []);
     const failed = res.filter((r) => r === null).length;
     part = { ok: failed === 0, errors: failed, data: ids };
