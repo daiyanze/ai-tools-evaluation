@@ -6,7 +6,8 @@
     "build": "bun run scripts/build.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit -p . && tsc --noEmit -p web",
-    "local": "bun run scripts/local.ts",
+    "scan": "bun run scripts/scan.ts",
+    "d1": "bun run scripts/d1.ts",
     "dev": "bun run build && wrangler dev",
     "deploy": "bun run build && wrangler deploy"
   },

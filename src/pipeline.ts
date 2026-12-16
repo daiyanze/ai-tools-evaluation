@@ -1,6 +1,6 @@
 /**
- * The daily scan as independent batches plus a few merge steps. The same functions run on Cloudflare
- * (batches through a Queue, merges as Workflow steps; see index.ts) and locally (scripts/local.ts).
+ * The daily scan as independent batches plus a few merge steps (scripts/scan.ts runs the batches
+ * 6 at a time; each batch writes its result as a part file under tmp/ that the next merge reads).
  *
  *   start ─┬─ shards batches ── diff ── details batches ─┬─ terms ── check batches ── report ── finish
  *          └─ sweep batches ─────────────────────────────┘
@@ -35,7 +35,8 @@ export interface Ctx {
   run: string;
 }
 
-export const today = () => new Date().toISOString().slice(0, 10);
+/** Today in Tokyo (the scan runs at 07:30 JST, which is still yesterday in UTC). */
+export const today = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
 export const batches = (n: number, size: number) => Math.ceil(n / size);
 const tmp = (c: { run: string }, ...p: (string | number)[]) => ["tmp", c.run, ...p].join("/");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -124,7 +125,6 @@ export async function runJob(c: Ctx, job: Job): Promise<{ ok: boolean; errors: n
   return { ok: part.ok, errors: part.errors, n };
 }
 
-export const partCount = async (c: Ctx, kind: Kind) => (await c.store.list(tmp(c, kind) + "/")).length;
 
 async function readParts<T>(c: Ctx, kind: Kind, n: number): Promise<Part<T>[]> {
   const out: Part<T>[] = [];
@@ -183,6 +183,11 @@ export async function findTerms(c: Ctx, nDetails: number, nSweep: number) {
           top: Math.max(...v.map((a) => a.users ?? 0)), first_days_ago: 1, last_days_ago: 0, examples: v.slice(0, 3).map((a) => a.name.slice(0, 60)) });
     }
   }
+  // every new extension with its details, for the data repository and D1
+  const iso = (t: number | null) => (t ? new Date(t * 1000).toISOString().slice(0, 10) : "");
+  await c.store.putText(`runs/${c.day}/new.csv`, csv([["id", "name", "users", "rating", "ratings", "category", "created", "site"],
+    ...[...fresh.values()].sort((a, b) => (b.users ?? 0) - (a.users ?? 0))
+      .map((x) => [x.id, x.name, x.users ?? "", x.rating ?? "", x.nr ?? "", x.cat ?? "", iso(x.created), x.site ?? ""])]), "text/csv; charset=utf-8");
   const qs = [...new Set([...cand.slice(0, SCAN.maxTerms).map((t) => t.term), ...WATCH_TERMS])];
   await putJson(c.store, tmp(c, "qs.json"), qs);
   const cats = new Map<string, number>();

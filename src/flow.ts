@@ -1,9 +1,9 @@
-/** The order of the scan, shared by the Cloudflare Workflow and the local runner. */
+/** The order of the scan (scripts/scan.ts runs it). */
 import { SCAN } from "./config";
 import { batches, diff, finish, findTerms, report, start, sweepQueries, type Ctx, type Job } from "./pipeline";
 
 export interface Runner {
-  /** A named, retried, cached step (step.do on Cloudflare). */
+  /** A named step (timed and logged). */
   step<T>(name: string, fn: () => Promise<T>): Promise<T>;
   /** Run fetch batches in parallel and return once every one has written its part. */
   dispatch(name: string, jobs: Job[]): Promise<void>;

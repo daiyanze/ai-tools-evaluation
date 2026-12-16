@@ -147,7 +147,7 @@ function wave(rows: { name: string; users: number; age: number }[]) {
 // ---------------------------------------------------------------- pages
 
 async function overview() {
-  const days = await load<Days>("/api/days");
+  const days = await load<Days>("/data/index/days.json");
   const ds = Object.keys(days).sort();
   if (!ds.length) return void (app.innerHTML = "<h1>New-term scan</h1><p class='meta'>No finished scan yet.</p>");
   const latest = ds[ds.length - 1], m = days[latest];
@@ -173,7 +173,7 @@ ${[...ds].reverse().map((d) => { const x = days[d]; return `<tr data-d="${d}"><t
 }
 
 async function dayPage(day: string) {
-  const [d, days] = await Promise.all([load<DayData>(`/api/day/${day}`), load<Days>("/api/days")]);
+  const [d, days] = await Promise.all([load<DayData>(`/data/runs/${day}/day.json`), load<Days>("/data/index/days.json")]);
   const m = d.meta;
   const shown = d.verdicts.filter((v) => v.verdict !== "SKIP");
   const ds = Object.keys(days).sort();
@@ -198,7 +198,7 @@ ${tiles([["", fmt(m.new), "new extensions since the last snapshot"], ["", fmt(m.
 <div class="grid2"><div><h2>New extensions by category</h2><div class="card">${hbars(d.cats)}
 ${details("Table", ["category", "new"], d.cats.map(([c, n]) => [c, fmt(n)]), [1])}</div></div></div>
 <h2>Verdicts</h2>
-<p class="sub">GO and WATCH, then the best 30 SKIPs. All terms: <a href="/files/${day}/judged.csv">judged.csv</a> · <a href="/files/${day}/report.csv">report.csv</a> · <a href="/files/${day}/summary.md">summary.md</a> · <a href="/files/${day}/new.txt">new ids</a></p>
+<p class="sub">GO and WATCH, then the best 30 SKIPs. All terms: <a href="/data/runs/${day}/judged.csv">judged.csv</a> · <a href="/data/runs/${day}/report.csv">report.csv</a> · <a href="/data/runs/${day}/summary.md">summary.md</a> · <a href="/data/runs/${day}/new.csv">new extensions</a> · <a href="/data/runs/${day}/new.txt">new ids</a></p>
 <div class="card"><table><tr><th>verdict</th><th class="n">score</th><th>term</th><th>why</th><th>leader (users, days)</th></tr>${vt}</table></div>`;
   bindTips(app);
 }
@@ -210,7 +210,7 @@ const STATUS: Record<Status, string> = { new: "new", rising: "rising", flat: "fl
 const METRIC = { u: [1, "Users of new entrants (total)"], n: [0, "New entrants on page 1"], lu: [2, "Leader users"] } as const;
 
 async function trends() {
-  const [idx, days] = await Promise.all([load<TermIndex>("/api/terms"), load<Days>("/api/days")]);
+  const [idx, days] = await Promise.all([load<TermIndex>("/data/index/terms.json"), load<Days>("/data/index/days.json")]);
   const ds = Object.keys(days).sort(), L = ds[ds.length - 1];
   const terms = Object.entries(idx).map(([t, byDay]) => {
     const ks = Object.keys(byDay).sort();
