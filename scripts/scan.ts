@@ -7,7 +7,7 @@
  * judged.csv, new.csv, summary.md, new.txt, day.json; 30 days), index/ (days.json, terms.json; 90 days).
  */
 import { runScan, type Runner } from "../src/flow";
-import { pool, runJob, today, type Ctx } from "../src/pipeline";
+import { firstError, pool, runJob, today, type Ctx } from "../src/pipeline";
 import { SCAN } from "../src/config";
 import { DirStore } from "../src/store";
 
@@ -34,10 +34,11 @@ const runner: Runner = {
   },
   async dispatch(name, jobs) {
     const t = performance.now();
-    // each batch opens SCAN.connections connections, so 6 batches at once = 36 requests in flight
-    const res = await pool(jobs.map((j) => () => runJob(c, j)), 6);
+    // each batch opens SCAN.connections connections: 3 batches at once = 18 requests in flight.
+    // More gets the runner's IP blocked by the store (2026-12-17: 36 in flight, every check search came back empty).
+    const res = await pool(jobs.map((j) => () => runJob(c, j)), 3);
     const errors = res.reduce((s, r) => s + (r?.errors ?? 1), 0);
-    console.log(`${name.padEnd(18)} ${((performance.now() - t) / 1000).toFixed(1).padStart(6)}s  ${jobs.length} batches, ${errors} errors`);
+    console.log(`${name.padEnd(18)} ${((performance.now() - t) / 1000).toFixed(1).padStart(6)}s  ${jobs.length} batches, ${errors} errors${errors && firstError.msg ? ` (first: ${firstError.msg})` : ""}`);
   },
 };
 

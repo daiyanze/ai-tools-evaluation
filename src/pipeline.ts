@@ -6,7 +6,7 @@
  *          └─ sweep batches ─────────────────────────────┘
  */
 import { SCAN, WATCH_TERMS, seedQueries } from "./config";
-import { parseItems, shardIds, shardUrls } from "./cws";
+import { blobs, parseItems, shardIds, shardUrls } from "./cws";
 import { entrants, stat } from "./check";
 import { COLS, judgeAll } from "./judge";
 import { find, grams } from "./terms";
@@ -73,15 +73,43 @@ export async function pool<T>(fns: (() => Promise<T>)[], limit = SCAN.connection
   return out;
 }
 
-const search = (c: Ctx, q: string) => get(c, `${c.base}/search/${encodeURIComponent(q)}?hl=en`).then(parseItems);
+/** First error seen in this process, kept so the log can say why fetches failed. */
+export const firstError: { msg?: string } = {};
+
+/** A store page with no data blobs is a block or captcha page, not an empty result: fail it so it is retried and counted. */
+function storePage(html: string, url: string) {
+  if (!blobs(html).length) {
+    const title = (html.match(/<title>([^<]*)/)?.[1] ?? html.slice(0, 80)).trim();
+    throw new Error(`no store data in ${url} (${html.length} bytes, "${title}")`);
+  }
+  return html;
+}
+
+async function getPage(c: Ctx, url: string) {
+  try {
+    return storePage(await get(c, url), url);
+  } catch (e) {
+    // one slower retry: blocks are usually short
+    await sleep(8000);
+    try {
+      return storePage(await get(c, url, 1), url);
+    } catch (e2) {
+      firstError.msg ??= String(e2 instanceof Error ? e2.message : e2);
+      throw e2;
+    }
+  }
+}
+
+const search = (c: Ctx, q: string) => getPage(c, `${c.base}/search/${encodeURIComponent(q)}?hl=en`).then(parseItems);
 export const sweepQueries = () => seedQueries();
 
 // ---------------------------------------------------------------- start and batches
 
 export async function start(c: Ctx) {
   const shards = shardUrls(await get(c, `${c.base}/sitemap`, 4)).map((u) => u.replace("https://chromewebstore.google.com", c.base));
-  const prev = ((await c.store.getText("snap/LATEST")) ?? "").trim();
-  return { shards, prev: prev && prev !== c.day ? prev : "" };
+  // the newest snapshot before this day, so re-running a day compares with the day before
+  const prev = (await c.store.list("snap/")).map((k) => k.match(/^snap\/(\d{4}-\d{2}-\d{2})\.txt$/)?.[1]).filter((d): d is string => !!d && d < c.day).sort().pop() ?? "";
+  return { shards, prev };
 }
 
 /** One batch of fetching. Writes tmp/<run>/<kind>/<k>.json and returns its size. */
@@ -208,6 +236,11 @@ export async function report(c: Ctx, nCheck: number, base: Omit<DayMeta, "checke
   const parts = await readParts<Stat[]>(c, "check", nCheck);
   const out = parts.flatMap((p) => p.data ?? []);
   const checkErrors = parts.reduce((s, p) => s + p.errors, 0);
+  // a mostly failed check is not a result: stop before anything is saved
+  if (checkErrors > Math.max(5, 0.2 * (out.length + checkErrors)))
+    throw new Error(`check: ${checkErrors} of ${out.length + checkErrors} searches failed (${firstError.msg ?? "no message"})`);
+  if (base.sweepErrors > 0.2 * sweepQueries().length)
+    throw new Error(`sweep: ${base.sweepErrors} of ${sweepQueries().length} searches failed (${firstError.msg ?? "no message"})`);
   out.sort((a, b) => Number(a.big_rel > 0) - Number(b.big_rel > 0) || b.new_users - a.new_users);
   const verdicts = judgeAll(out);
   const go = verdicts.filter((v) => v.verdict === "GO");
@@ -249,6 +282,7 @@ export async function report(c: Ctx, nCheck: number, base: Omit<DayMeta, "checke
   const keep = Object.keys(days).sort().slice(-SCAN.trendDays);
   await putJson(st, "index/days.json", Object.fromEntries(keep.map((d) => [d, days[d]])));
   const idx = await getJson<TermIndex>(st, "index/terms.json", {});
+  for (const byDay of Object.values(idx)) delete byDay[c.day]; // a re-run replaces the day
   const vmap = new Map(verdicts.map((v) => [v.term, v]));
   for (const s of out) {
     const e = entrants(s);
