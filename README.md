@@ -1,50 +1,222 @@
-# Chrome Web Store new-term scanner
+<div align="center">
 
-This repository does one thing: every day it scans the Chrome Web Store for search terms that just appeared (a new product, feature or trend) where page 1 of the store search has no relevant extension with 10,000+ users yet, and judges each term GO / WATCH / SKIP.
+<img src="docs/assets/logo.svg" width="72" height="72" alt="Nichedawn logo">
 
-## How it runs
+# Nichedawn
+
+**Spot new Chrome Web Store niches on day one, while the window is still open.**
+
+A daily scan finds search terms that just appeared in the store (a new AI model, a new feature, a new trend),<br>
+measures how crowded each one already is, and scores how early you still are.
+
+![Bun](https://img.shields.io/badge/runtime-Bun-000?logo=bun&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178c6?logo=typescript&logoColor=white)
+![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers%20%2B%20D1-f38020?logo=cloudflare&logoColor=white)
+![GitHub Actions](https://img.shields.io/badge/schedule-daily%2007%3A30%20JST-2088ff?logo=githubactions&logoColor=white)
+![Private](https://img.shields.io/badge/source-private-555)
+
+[How it works](#how-it-works) · [Quick start](#quick-start) · [Project layout](#project-layout) · [Configuration](#configuration) · [Roadmap](#roadmap)
+
+</div>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/terms-map-dark.png">
+    <img src="docs/screenshots/terms-map-light.png" width="860" alt="The Terms page: status and score filters above the opportunity map, with the matching terms listed on the right">
+  </picture>
+</p>
+
+## Why
+
+In the Chrome Web Store, timing decides almost everything. On the WhatsApp sound-sticker wave (late 2026-11), extensions published on day 0 to 1 reached **6,000 to 30,000 users in about two weeks**; ones published 4+ days later stayed **under 110**. "Remove Google Sidebar", nine days after the feature shipped, got 4,000 users in 15 days, and later copies got 8 to 17.
+
+A weekly look sees a wave too late. Nichedawn looks every morning and tells you which terms are still worth building for.
+
+## Features
+
+- **Daily new-term detection.** Diffs the whole store against yesterday's snapshot (about 400,000 extensions), reads every new listing, and finds words and phrases that suddenly cluster in fresh launches.
+- **A verdict for every term.** Each term is judged **GO** (build now), **WATCH** (look by hand) or **SKIP**, with the reasons written out, plus a 0–100 early score.
+- **Terms explorer** at `/terms`. One filter bar shared by five views:
+  - **Table**: sortable list, best score first.
+  - **Opportunity map**: age against leader growth; drag a box to select, or jump to the sweet spot.
+  - **Lanes**: terms grouped by lifecycle status, with today's moves marked.
+  - **Theme map**: terms grouped by the product they ride on (ChatGPT, Claude, Gemini, …).
+  - **More like this**: pick a term and find others that look the same at the same age.
+- **Overview, day pages and keyword trends**: new extensions per day, by category, and every checked term day by day for up to 90 days.
+- **Shareable filters.** Every filter lives in the URL.
+- **Light and dark themes**, following the system setting.
+- **Two copies of every result**: committed to a private data repository and written to Cloudflare D1.
+
+<details>
+<summary>More screenshots</summary>
+<br>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark.png">
+  <img src="docs/screenshots/overview-light.png" width="860" alt="The overview page: headline numbers, new extensions per day and the list of scanned days">
+</picture>
+</details>
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Store sitemap<br>~400k ids] --> B[Diff with<br>yesterday's snapshot]
+    B --> C[Read details of<br>new extensions]
+    C --> D[Find terms that<br>cluster in new launches]
+    W[Watch list] --> E
+    D --> E[Measure competition<br>for each term]
+    E --> F[Judge<br>GO / WATCH / SKIP]
+    F --> G[(Data repo)]
+    F --> H[(Cloudflare D1)]
+    G --> I[Pages rebuilt and<br>deployed to the Worker]
+```
+
+### Daily schedule
 
 | When (JST) | What | Where |
 | --- | --- | --- |
-| 07:30 daily | `bun run scan` scans the store (about 1 minute) | GitHub Actions, [`scan.yml`](.github/workflows/scan.yml) |
-| right after | results committed to the private data repository (copy 1) | `daiyanze/cws-new-terms-data` |
-| right after | the same day written to Cloudflare D1 (copy 2) | database `cws-new-terms` |
-| 08:00 daily | pages rebuilt with the latest data and deployed | Cloudflare Worker `cws-new-terms`, [`deploy.yml`](.github/workflows/deploy.yml) |
+| 07:30 | `bun run scan` runs the whole scan | GitHub Actions, [`scan.yml`](.github/workflows/scan.yml) |
+| right after | results committed to the private data repository | `daiyanze/cws-new-terms-data` |
+| right after | the same day written to Cloudflare D1 | database `cws-new-terms` |
+| 08:00 | pages rebuilt with the latest data and deployed | Worker `cws-new-terms`, [`deploy.yml`](.github/workflows/deploy.yml) |
 
-Both workflows can also be started by hand from the Actions tab. The Worker only serves the pages behind a password; it does not scan.
+Both workflows can also be started by hand from the Actions tab. The Worker only serves pages (behind a password); it never scans.
 
-## Commands
+### Verdicts
+
+The rules in [`src/judge.ts`](src/judge.ts) come from what was observed in the store in 2026-11/12. In order:
+
+| Check | Result |
+| --- | --- |
+| Off-limits category (downloaders, DRM, VPN/ad block, social scraping) | SKIP |
+| A relevant extension already has 10,000+ users | SKIP, taken |
+| Many new entrants with almost no users | SKIP, generated spam |
+| Ten or more entrants and a leader with 3,000+ users | SKIP, crowded |
+| First entrant more than 14 days old, or more than 4 days old with a big leader | SKIP, late |
+| Followers no longer grow | SKIP, the wave is closed |
+| Fresh (4 days or less) with a fast leader or real demand | **GO** |
+| Score of 30 or more | **WATCH** |
+
+The score adds up how early the term is (up to 40), how fast the leader grows (up to 40) and whether followers grow too (up to 20). Terms that need hardware to test are capped at WATCH.
+
+### Statuses on the Terms page
+
+| Status | Meaning |
+| --- | --- |
+| New | the first entrant is at most 7 days old |
+| Heating | entrants are gaining users every day |
+| Crowded | too many entrants already |
+| Taken | a relevant extension has 10,000+ users |
+| Suspected spam | many entrants, almost no users |
+| Dormant | no entrants, or nothing is moving |
+
+For now the status, the 0–100 score and the theme are worked out in the browser by [`web/model.ts`](web/model.ts) from the day's `judged.csv`, until the scan writes them itself.
+
+## Quick start
+
+Requires [Bun](https://bun.sh) 1.x. Wrangler comes with the dev dependencies.
 
 ```sh
 bun install
-bun run scan [DATA_DIR] [--day YYYY-MM-DD]   # the whole scan; results in DATA_DIR (default ./data)
-bun run d1 [DATA_DIR] [--day ...] [--local]   # copy that day into D1 (remote needs Cloudflare credentials)
-DATA_DIR=data bun run build                   # Worker into dist/, pages + data into public/
-bun run dev                                   # wrangler dev, open http://localhost:8787 (password in .dev.vars)
-bun test && bun run typecheck
+
+# scan one day; results go to DATA_DIR (default ./data)
+bun run scan [DATA_DIR] [--day YYYY-MM-DD]
+
+# build the Worker into dist/ and the pages + data into public/
+DATA_DIR=data bun run build
+
+# serve locally at http://localhost:8787 (password in .dev.vars)
+bun run dev
+
+# copy a day into D1 (--local for the local database; remote needs Cloudflare credentials)
+bun run d1 [DATA_DIR] [--day YYYY-MM-DD] [--local]
 ```
 
-## Code
+To preview with real data, clone the data repository and point `DATA_DIR` at it.
 
-- `src/flow.ts` – scan order: sitemap + sweep → diff against yesterday's snapshot → details of new ids → find terms → check each term → report.
-- `src/pipeline.ts` – each stage; `src/judge.ts` – GO / WATCH / SKIP rules, thresholds in `src/config.ts`.
-- `scripts/scan.ts` – the command; `scripts/d1.ts` – the D1 copy and its tables (`days`, `judged`, `report`, `new_items`, `entrants`).
-- `web/` – the pages: overview with date filter (`/`), day page (`/day/YYYY-MM-DD`), keyword trends and comparison (`/trends`), and the terms explorer (`/terms`, `web/terms.ts`): one set of filters over a table, the opportunity map, lifecycle lanes, the theme map and "more like this". Its status, 0–100 score and theme are worked out in the browser by `web/model.ts` from `judged.csv` until the scan writes them itself.
-- `src/index.ts` – the Worker: password check, then the static pages and `/data/` files.
+### Tests
 
-## Data (DATA_DIR = the data repository)
+```sh
+bun test            # verdict rules and the Terms page model
+bun run typecheck   # server and web code
+```
 
-- `snap/` – the last 2 id snapshots (to find what is new) and `LATEST`.
-- `runs/<day>/` – `report.csv`, `judged.csv`, `new.csv` (every new extension with details), `summary.md`, `new.txt`, `day.json`; kept 30 days.
-- `index/days.json`, `index/terms.json` – what the overview and trends pages read; 90 days.
+CI ([`ci.yml`](.github/workflows/ci.yml)) runs the typecheck, the tests and the build on every pull request and on `main`.
 
-## Secrets (repository settings → Secrets and variables → Actions)
+## Project layout
 
-- `DATA_REPO_TOKEN` – fine-grained token with Contents read/write on the data repository only. The scan fails without it.
-- `CLOUDFLARE_API_TOKEN` – Workers Scripts Edit and D1 Edit. `CLOUDFLARE_ACCOUNT_ID`. Without these, D1 and deploy are skipped.
-- `VIEW_PASSWORD` – password for the pages (any user name).
-- Optional variable `DATA_REPO` if the data repository has another name.
+```text
+.
+├── src/                  scan pipeline and the Worker
+│   ├── flow.ts           scan order: sitemap, diff, details, terms, checks, report
+│   ├── pipeline.ts       each stage of the scan
+│   ├── judge.ts          GO / WATCH / SKIP rules
+│   ├── config.ts         seeds, watch terms and every threshold
+│   └── index.ts          Worker: password check, then static pages and /data/
+├── web/                  the site (bundled by Bun, no framework)
+│   ├── app.ts            router, overview, day and trends pages
+│   ├── terms.ts          Terms explorer and its five views
+│   ├── model.ts          status, score, theme and filters (no DOM, tested)
+│   └── app.css
+├── scripts/
+│   ├── scan.ts           bun run scan
+│   ├── d1.ts             bun run d1, and the D1 tables
+│   └── build.ts          bun run build
+├── test/                 bun test
+├── scanner/cws-new-terms Python scanner (legacy, see below)
+└── .github/workflows/    scan, deploy, ci, legacy scan
+```
 
-## Python scanner (old, kept until the new one matches it)
+## Data
 
-[`scanner/cws-new-terms/`](scanner/cws-new-terms/README.md), scheduled by [`.github/workflows/cws-new-terms.yml`](.github/workflows/cws-new-terms.yml).
+`DATA_DIR` is a clone of the data repository.
+
+| Path | Contents | Kept |
+| --- | --- | --- |
+| `snap/` | the last two id snapshots (to find what is new) and `LATEST` | 2 snapshots |
+| `runs/<day>/` | `report.csv`, `judged.csv`, `new.csv` (every new extension with details), `summary.md`, `new.txt`, `day.json` | 30 days |
+| `index/days.json`, `index/terms.json` | what the overview and trends pages read | 90 days |
+
+D1 tables: `days`, `judged`, `report`, `new_items`, `entrants`.
+
+## Configuration
+
+Everything tunable lives in [`src/config.ts`](src/config.ts).
+
+| Setting | What it controls |
+| --- | --- |
+| `HOSTS`, `ACTIONS`, `EXTRA_TERMS` | the products and actions that seed term detection |
+| `WATCH_TERMS` | terms checked every day whatever the detection finds |
+| `SCAN` | batch sizes, the daily caps (`maxNew`, `maxTerms`), retention days |
+| `JUDGE` | every verdict threshold (taken, fresh, late, spam, crowded, …) |
+| `OFF_LIMITS`, `NEEDS_DEVICE` | categories that are always skipped, or capped at WATCH |
+
+### Secrets
+
+Set under repository **Settings → Secrets and variables → Actions**.
+
+| Name | Needed for |
+| --- | --- |
+| `DATA_REPO_TOKEN` | fine-grained token with Contents read/write on the data repository only; the scan fails without it |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Workers Scripts Edit and D1 Edit; without them D1 and deploy are skipped |
+| `VIEW_PASSWORD` | password for the pages (any user name) |
+| `DATA_REPO` (variable, optional) | the data repository's name, if it is not `cws-new-terms-data` |
+
+## Roadmap
+
+- [x] Daily scan in GitHub Actions, results in the data repository and D1
+- [x] Overview, day pages and keyword trends
+- [x] Terms explorer: table, opportunity map, lanes, theme map, more like this
+- [ ] The scan writes status, 0–100 score and tags itself (replacing the in-browser stand-in)
+- [ ] Keep daily user counts so trends and "more like this" use real history
+- [ ] Theme clustering beyond the product list
+- [ ] Custom domain, then rename the Worker, D1 and data repository to Nichedawn
+- [ ] Public site without the password
+
+## Legacy Python scanner
+
+The first version lives in [`scanner/cws-new-terms/`](scanner/cws-new-terms/README.md) and still runs from [`cws-new-terms.yml`](.github/workflows/cws-new-terms.yml). It stays until the TypeScript scan has matched it for long enough, then it will be removed.
+
+## License
+
+Private and proprietary. © 2026 Nichedawn. All rights reserved.
