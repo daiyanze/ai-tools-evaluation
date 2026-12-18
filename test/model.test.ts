@@ -1,7 +1,7 @@
 // The rules behind the Terms page: reading judged.csv, status, score, filters and the link format.
 import { describe, expect, test } from "bun:test";
 import {
-  apply, applyBase, brushText, earlyScore, fromQuery, markMoves, mostSimilar, noFilters, pageOf, parseCsv, daysLeft, pickToday, plain, similarity, statusOf, SWEET_SPOT,
+  apply, applyBase, brushText, earlyScore, fromQuery, markMoves, mostSimilar, noFilters, pageOf, parseCsv, daysLeft, pickToday, plain, fitsPrefs, hasPrefs, NO_PREFS, prefsFromText, prefsToText, similarity, statusOf, SWEET_SPOT,
   termsFromCsv, themeOf, toQuery, type Filters, type Term,
 } from "../web/model";
 
@@ -209,5 +209,47 @@ describe("today's picks", () => {
 
   test("nothing buildable gives an empty list", () => {
     expect(pickToday([d("2026-12-18", term({ status: "Dormant", entrants: 0 }))])).toEqual([]);
+  });
+});
+
+describe("picks for a visitor", () => {
+  const day = { day: "2026-12-18", terms: [
+    term({ term: "claude a", theme: "claude", score: 40, age: 3, entrants: 1 }),
+    term({ term: "gemini b", theme: "gemini", score: 90, age: 12, entrants: 6 }),
+    term({ term: "other c", score: 70, age: 5, entrants: 3 }),
+  ] };
+
+  test("without prefs nothing is marked and the order is by score", () => {
+    const out = pickToday([day]);
+    expect(out.map((t) => t.term)).toEqual(["gemini b", "other c", "claude a"]);
+    expect(out.some((t) => t.fits)).toBe(false);
+  });
+
+  test("terms that fit come first and are marked; the rest still fill the list", () => {
+    const out = pickToday([day], 3, { ...NO_PREFS, themes: ["claude"] });
+    expect(out.map((t) => [t.term, t.fits])).toEqual([["claude a", true], ["gemini b", false], ["other c", false]]);
+  });
+
+  test("a term that fits is taken from an older scan before the newest scan's other terms", () => {
+    const old = { day: "2026-12-17", terms: [term({ term: "claude old", theme: "claude", score: 20, age: 4, entrants: 2 }), term({ term: "gemini b", theme: "gemini", score: 95, age: 11, entrants: 6 })] };
+    const newest = { day: "2026-12-18", terms: day.terms.filter((t) => t.theme !== "claude") };
+    const out = pickToday([newest, old], 3, { ...NO_PREFS, themes: ["claude"] });
+    expect(out.map((t) => [t.term, t.day, t.fits])).toEqual([["claude old", "2026-12-17", true], ["gemini b", "2026-12-18", false], ["other c", "2026-12-18", false]]);
+  });
+
+  test("time and rivals are limits a term must meet", () => {
+    const t = day.terms[1];
+    expect(fitsPrefs(t, { ...NO_PREFS, needDays: 2 })).toBe(true);
+    expect(fitsPrefs(t, { ...NO_PREFS, needDays: 7 })).toBe(false);
+    expect(fitsPrefs(t, { ...NO_PREFS, maxRivals: 5 })).toBe(false);
+    expect(fitsPrefs(day.terms[0], { themes: ["claude"], needDays: 7, maxRivals: 1 })).toBe(true);
+  });
+
+  test("prefs survive being saved, and junk reads as no prefs", () => {
+    const p = { themes: ["claude", "gemini"], needDays: 7, maxRivals: 5 };
+    expect(prefsFromText(prefsToText(p))).toEqual(p);
+    expect(prefsFromText(prefsToText(NO_PREFS))).toEqual(NO_PREFS);
+    expect(hasPrefs(prefsFromText("not json"))).toBe(false);
+    expect(hasPrefs(prefsFromText(null))).toBe(false);
   });
 });
