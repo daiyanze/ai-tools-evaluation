@@ -6,6 +6,12 @@ export const HOSTS: string[] = ["chatgpt", "claude", "gemini", "grok", "notebook
 /** Terms checked every day whatever the detection finds. */
 export const WATCH_TERMS: string[] = ["claude duet", "duet usage", "duet export", "openai dots", "chatgpt dots", "dots auto approve", "meta muse", "muse ai", "muse export", "muse to pdf", "muse folders", "muse auto approve", "muse usage", "hide ai mode", "remove google sidebar", "sound stickers", "whatsapp audio sticker", "chatgpt usage meter", "codex usage", "gemini usage", "antigravity", "google vids", "ai slop detector", "gpt-6.1", "gemini 4"];
 
+/**
+ * Extensions built from a term found here. The scan reads each one's page every day and keeps its
+ * user count (index/wins.json); the Wins page shows them. `term` is the term it was built for.
+ */
+export const BUILT: { id: string; term: string; note?: string }[] = [];
+
 /** How the scan names itself to the store. */
 export const USER_AGENT = "nichedawn/0.2 (+https://github.com/daiyanze/nichedawn)";
 

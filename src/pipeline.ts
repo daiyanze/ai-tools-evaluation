@@ -6,7 +6,8 @@
  *
  * Only two kinds of store page are read: the sitemap and extension detail pages.
  */
-import { GAP, SCAN, WATCH_TERMS } from "./config";
+import { BUILT, GAP, SCAN, WATCH_TERMS } from "./config";
+import { makeBrief, type Brief } from "./brief";
 import { csv, parseCsv } from "./csv";
 import { blobs, parseItems, shardEntries, shardUrls, slugName } from "./cws";
 import { entrants, stat, toks } from "./check";
@@ -15,7 +16,7 @@ import { findGaps } from "./gaps";
 import { COLS, judgeAll } from "./judge";
 import { find, grams } from "./terms";
 import { getJson, putJson, type Store } from "./store";
-import type { Candidate, CatalogItem, DayData, DayMeta, Evidence, Item, Stat, TermIndex } from "./types";
+import type { Candidate, CatalogItem, DayData, DayMeta, Evidence, Item, Stat, TermIndex, Win } from "./types";
 
 export type FetchText = (url: string) => Promise<string>;
 export type Kind = "shards" | "details" | "lookup";
@@ -45,7 +46,7 @@ export const batches = (n: number, size: number) => Math.ceil(n / size);
 const tmp = (c: { run: string }, ...p: (string | number)[]) => ["tmp", c.run, ...p].join("/");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const SLIM = (x: Item): Item => ({ id: x.id, name: x.name, users: x.users, cat: x.cat, site: x.site, created: x.created, rating: x.rating, nr: x.nr,
-  ...(x.updated ? { updated: x.updated } : {}) });
+  ...(x.updated ? { updated: x.updated } : {}), ...(x.pub ? { pub: x.pub } : {}) });
 const CATALOG = "catalog/items.json";
 const iso = (t: number | null) => (t ? new Date(t * 1000).toISOString().slice(0, 10) : "");
 
@@ -269,6 +270,8 @@ export async function findTerms(c: Ctx, nDetails: number) {
     match[q] = ids;
     for (const i of ids) if (!fresh.has(i)) need.add(i);
   }
+  // the extensions built from terms found here are read every day
+  for (const b of BUILT) if (snap.has(b.id) && !fresh.has(b.id)) need.add(b.id);
   await c.store.putText(tmp(c, "need.txt"), [...need].join("\n"));
   await putJson(c.store, tmp(c, "terms.json"), { now, terms, match, capped });
   const cats = new Map<string, number>();
@@ -297,6 +300,7 @@ export async function evidence(c: Ctx, nDetails: number, nLookup: number, base: 
     throw new Error(`lookup: ${lookupErrors} of ${lookups + lookupErrors} detail pages failed (${firstError.msg ?? "no message"})`);
   const catalog = await loadCatalog(c.store);
   for (const v of read.values()) catalog.set(v.id, { ...v, seen: catalog.get(v.id)?.seen ?? c.day, read: c.day });
+  await putJson(c.store, "index/wins.json", wins(await getJson<Record<string, Win>>(c.store, "index/wins.json", {}), read, c.day));
   // what left the store today, as far as the catalog knew it (it leaves the catalog too)
   const gone: Item[] = [];
   for (const i of ((await c.store.getText(tmp(c, "gone.txt"))) ?? "").split("\n").filter(Boolean)) {
@@ -313,6 +317,19 @@ export async function evidence(c: Ctx, nDetails: number, nLookup: number, base: 
     ...(gone.length ? { gone } : {}) };
   await putJson(c.store, `runs/${c.day}/evidence.json`, ev);
   return { lookups, lookupErrors, catalog: catalog.size, items: Object.keys(items).length, gone: gone.length };
+}
+
+/** The user counts of the BUILT extensions with today's added; an extension taken off the list goes. */
+export function wins(old: Record<string, Win>, read: Map<string, Item>, day: string): Record<string, Win> {
+  const out: Record<string, Win> = {};
+  for (const b of BUILT) {
+    const x = read.get(b.id), was = old[b.id];
+    if (!x && !was) continue;
+    const users = { ...was?.users, ...(x ? { [day]: x.users ?? 0 } : {}) };
+    out[b.id] = { term: b.term, ...(b.note ? { note: b.note } : {}), name: x?.name ?? was!.name, created: x?.created ?? was?.created ?? null,
+      users: Object.fromEntries(Object.entries(users).sort().slice(-SCAN.trendDays)) };
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- report
@@ -373,6 +390,10 @@ export async function report(c: Ctx) {
     if (s) ents[v.term] = entrants(s).slice(0, 12).map((r) => ({ name: r.name.slice(0, 80), users: r.users, age: r.age! }));
   }
   await putJson(st, R + "gaps.json", gaps);
+  const vOf = new Map(verdicts.map((v) => [v.term, v]));
+  const briefs: Record<string, Brief> = {};
+  for (const s of out) briefs[s.q] = makeBrief(s, ev.items, vOf.get(s.q)!, ev.now);
+  await putJson(st, R + "briefs.json", briefs);
   await putJson(st, R + "day.json", { day: c.day, meta, cats, verdicts: shown, entrants: ents, gaps } satisfies DayData);
 
   // indexes for the overview and the trends page

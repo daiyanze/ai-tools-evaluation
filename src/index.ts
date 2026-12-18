@@ -8,6 +8,7 @@
  * and /mcp (mcp.ts).
  */
 import { atom, type Alert } from "./alerts";
+import { prototypePrompt, type Brief } from "./brief";
 import { CHECK, SCAN, USER_AGENT } from "./config";
 import { parseItems } from "./cws";
 import { checkTerm, CheckError, cleanTerm, type CheckDeps, type CheckResult } from "./live";
@@ -100,6 +101,14 @@ function tools(env: Env, origin: string, ctx?: ExecutionContext): Tool[] {
         if (!byDay) throw new Error("The scan has not checked this term. Use check_term.");
         return Object.entries(byDay).sort().map(([day, [entrants, users, leader_users, n_10k_plus, v, score]]) =>
           ({ day, entrants, users, leader_users, n_10k_plus, verdict: { G: "GO", W: "WATCH", S: "SKIP" }[v] ?? v, score }));
+      } },
+    { name: "get_brief", description: "The one-page brief of a term (timing, the biggest extensions with it, what they leave open, words rivals use) and a ready prompt for a coding agent to build a first version. Uses the latest scan, or the instant check for a term no scan has checked.",
+      inputSchema: { type: "object", properties: { term }, required: ["term"] },
+      async run(a) {
+        const t = cleanTerm(str(a.term));
+        const day = Object.keys((await json<TermIndex>(env, origin, "/data/index/terms.json", {}))[t] ?? {}).sort().pop();
+        const brief = (day && (await json<Record<string, Brief>>(env, origin, `/data/runs/${day}/briefs.json`, {}))[t]) || (await check(t, env, origin, ctx)).brief;
+        return { day: day ?? null, brief, prompt: prototypePrompt(brief) };
       } },
     { name: "get_alerts", description: "What changed in the last 30 days: terms that became GO or WATCH, and new openings.",
       inputSchema: { type: "object", properties: {} }, run: () => json<Alert[]>(env, origin, "/data/feed.json", []) },
