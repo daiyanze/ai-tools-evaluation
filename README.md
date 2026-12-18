@@ -6,8 +6,8 @@
 
 **Spot new Chrome Web Store niches on day one, while the window is still open.**
 
-A daily scan finds search terms that just appeared in the store (a new AI model, a new feature, a new trend),<br>
-measures how crowded each one already is, and scores how early you still are.
+A daily scan finds terms that just appeared in the store (a new AI model, a new feature, a new trend),<br>
+counts the extensions already named for it, and scores how early you still are.
 
 ![Bun](https://img.shields.io/badge/runtime-Bun-000?logo=bun&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178c6?logo=typescript&logoColor=white)
@@ -34,7 +34,8 @@ A weekly look sees a wave too late. Nichedawn looks every morning and tells you 
 
 ## Features
 
-- **Daily new-term detection.** Diffs the whole store against yesterday's snapshot (about 400,000 extensions), reads every new listing, and finds words and phrases that suddenly cluster in fresh launches.
+- **Daily new-term detection.** Diffs the whole store sitemap against yesterday's (about 400,000 extensions), reads every new listing, and finds words and phrases that suddenly cluster in fresh launches.
+- **Polite by design.** Reads only the sitemap and public extension detail pages, names itself with its own User-Agent, keeps 4 requests in flight and backs off on errors. A full run takes about 8 minutes.
 - **A verdict for every term.** Each term is judged **GO** (build now), **WATCH** (look by hand) or **SKIP**, with the reasons written out, plus a 0–100 early score.
 - **Terms explorer** at `/terms`. One filter bar shared by five views:
   - **Table**: sortable list, best score first.
@@ -45,7 +46,8 @@ A weekly look sees a wave too late. Nichedawn looks every morning and tells you 
 - **Overview, day pages and keyword trends**: new extensions per day, by category, and every checked term day by day for up to 90 days.
 - **Shareable filters.** Every filter lives in the URL.
 - **Light and dark themes**, following the system setting.
-- **Two copies of every result**: committed to a private data repository and written to Cloudflare D1.
+- **Two copies of every result**: committed to a data repository and written to Cloudflare D1.
+- **Pluggable evidence.** An optional extra data source can add extensions to any term; with nothing plugged in, nothing changes.
 
 <details>
 <summary>More screenshots</summary>
@@ -61,15 +63,18 @@ A weekly look sees a wave too late. Nichedawn looks every morning and tells you 
 ```mermaid
 flowchart LR
     A[Store sitemap<br>~400k ids] --> B[Diff with<br>yesterday's snapshot]
-    B --> C[Read details of<br>new extensions]
+    B --> C[Read detail pages<br>of new extensions]
     C --> D[Find terms that<br>cluster in new launches]
     W[Watch list] --> E
-    D --> E[Measure competition<br>for each term]
+    D --> E[Collect the extensions<br>named for each term]
+    X[Extra data source<br>optional] -.-> E
     E --> F[Judge<br>GO / WATCH / SKIP]
     F --> G[(Data repo)]
     F --> H[(Cloudflare D1)]
     G --> I[Pages rebuilt and<br>deployed to the Worker]
 ```
+
+For each term the scan looks up the extensions whose name contains it (from the sitemap names and a catalog of detail pages it has read before), reads the ones it does not know yet, and keeps them as the day's evidence. The verdict is then worked out from that evidence alone, so it can be re-run without touching the store.
 
 ### Daily schedule
 
@@ -78,7 +83,7 @@ flowchart LR
 | 07:30 | `bun run scan` runs the whole scan | GitHub Actions, [`scan.yml`](.github/workflows/scan.yml) |
 | right after | results committed to the private data repository | `daiyanze/cws-new-terms-data` |
 | right after | the same day written to Cloudflare D1 | database `cws-new-terms` |
-| 08:00 | pages rebuilt with the latest data and deployed | Worker `cws-new-terms`, [`deploy.yml`](.github/workflows/deploy.yml) |
+| 08:00 | extra data taken in (if any), pages rebuilt and deployed | Worker `cws-new-terms`, [`deploy.yml`](.github/workflows/deploy.yml) |
 
 Both workflows can also be started by hand from the Actions tab. The Worker only serves pages (behind a password); it never scans.
 
@@ -89,7 +94,7 @@ The rules in [`src/judge.ts`](src/judge.ts) come from what was observed in the s
 | Check | Result |
 | --- | --- |
 | Off-limits category (downloaders, DRM, VPN/ad block, social scraping) | SKIP |
-| A relevant extension already has 10,000+ users | SKIP, taken |
+| A relevant extension named for the term already has 10,000+ users | SKIP, taken |
 | Many new entrants with almost no users | SKIP, generated spam |
 | Ten or more entrants and a leader with 3,000+ users | SKIP, crowded |
 | First entrant more than 14 days old, or more than 4 days old with a big leader | SKIP, late |
@@ -130,6 +135,10 @@ bun run dev
 
 # copy a day into D1 (--local for the local database; remote needs Cloudflare credentials)
 bun run d1 [DATA_DIR] [--day YYYY-MM-DD] [--local]
+
+# pull the optional extra data for a day out of D1, then judge the day again (no store requests)
+bun run extra [DATA_DIR] [--day YYYY-MM-DD] [--local]
+bun run judge [DATA_DIR] [--day YYYY-MM-DD]
 ```
 
 To preview with real data, clone the data repository and point `DATA_DIR` at it.
@@ -137,7 +146,7 @@ To preview with real data, clone the data repository and point `DATA_DIR` at it.
 ### Tests
 
 ```sh
-bun test            # verdict rules and the Terms page model
+bun test            # pipeline, verdict rules and the Terms page model
 bun run typecheck   # server and web code
 ```
 
@@ -148,10 +157,11 @@ CI ([`ci.yml`](.github/workflows/ci.yml)) runs the typecheck, the tests and the 
 ```text
 .
 ├── src/                  scan pipeline and the Worker
-│   ├── flow.ts           scan order: sitemap, diff, details, terms, checks, report
+│   ├── flow.ts           scan order: sitemap, diff, details, terms, lookups, evidence, report
 │   ├── pipeline.ts       each stage of the scan
 │   ├── judge.ts          GO / WATCH / SKIP rules
-│   ├── config.ts         seeds, watch terms and every threshold
+│   ├── extra.ts          the optional extra data source
+│   ├── config.ts         watch terms, User-Agent and every threshold
 │   └── index.ts          Worker: password check, then static pages and /data/
 ├── web/                  the site (bundled by Bun, no framework)
 │   ├── app.ts            router, overview, day and trends pages
@@ -160,11 +170,12 @@ CI ([`ci.yml`](.github/workflows/ci.yml)) runs the typecheck, the tests and the 
 │   └── app.css
 ├── scripts/
 │   ├── scan.ts           bun run scan
+│   ├── judge.ts          bun run judge
+│   ├── extra.ts          bun run extra
 │   ├── d1.ts             bun run d1, and the D1 tables
 │   └── build.ts          bun run build
 ├── test/                 bun test
-├── scanner/cws-new-terms Python scanner (legacy, see below)
-└── .github/workflows/    scan, deploy, ci, legacy scan
+└── .github/workflows/    scan, deploy, ci
 ```
 
 ## Data
@@ -173,11 +184,17 @@ CI ([`ci.yml`](.github/workflows/ci.yml)) runs the typecheck, the tests and the 
 
 | Path | Contents | Kept |
 | --- | --- | --- |
-| `snap/` | the last two id snapshots (to find what is new) and `LATEST` | 2 snapshots |
-| `runs/<day>/` | `report.csv`, `judged.csv`, `new.csv` (every new extension with details), `summary.md`, `new.txt`, `day.json` | 30 days |
+| `snap/` | the last two sitemap snapshots (one `id<TAB>slug` per line) and `LATEST` | 2 snapshots |
+| `catalog/items.json` | every extension whose detail page has been read, with when it was first seen | rolling |
+| `runs/<day>/` | `evidence.json` (the extensions found for each term), `report.csv`, `judged.csv`, `new.csv` (every new extension with details), `summary.md`, `new.txt`, `day.json` | 30 days |
+| `extra/<day>.json` | optional extra evidence, `{ "<term>": [Item, ...] }` | as written |
 | `index/days.json`, `index/terms.json` | what the overview and trends pages read | 90 days |
 
-D1 tables: `days`, `judged`, `report`, `new_items`, `entrants`.
+D1 tables: `days`, `judged`, `report`, `new_items`, `entrants`, and `extra_items` for the extra data source.
+
+### Extra data source
+
+Anything that knows which extensions belong to a term can add them. Write rows to the D1 table `extra_items(day, term, source, items)`, or drop `extra/<day>.json` into the data directory. The deploy job pulls the day's rows into that file with `bun run extra`, re-judges with `bun run judge` and republishes; an extension listed both ways counts once. With no rows, nothing happens. Details are at the top of [`src/extra.ts`](src/extra.ts).
 
 ## Configuration
 
@@ -185,9 +202,10 @@ Everything tunable lives in [`src/config.ts`](src/config.ts).
 
 | Setting | What it controls |
 | --- | --- |
-| `HOSTS`, `ACTIONS`, `EXTRA_TERMS` | the products and actions that seed term detection |
 | `WATCH_TERMS` | terms checked every day whatever the detection finds |
-| `SCAN` | batch sizes, the daily caps (`maxNew`, `maxTerms`), retention days |
+| `HOSTS` | well-known products; the Terms page groups terms by them |
+| `USER_AGENT` | how the scan names itself to the store; **change it in a fork** to point at your own repository |
+| `SCAN` | batch sizes, requests in flight, retries, the daily caps (`maxNew`, `maxTerms`, `matchCap`), retention days |
 | `JUDGE` | every verdict threshold (taken, fresh, late, spam, crowded, …) |
 | `OFF_LIMITS`, `NEEDS_DEVICE` | categories that are always skipped, or capped at WATCH |
 
@@ -207,30 +225,27 @@ Set under repository **Settings → Secrets and variables → Actions** (needed 
 - [x] Daily scan in GitHub Actions, results in the data repository and D1
 - [x] Overview, day pages and keyword trends
 - [x] Terms explorer: table, opportunity map, lanes, theme map, more like this
+- [x] Scan from the sitemap and detail pages only, with its own User-Agent
+- [x] Optional extra data source
 - [ ] The scan writes status, 0–100 score and tags itself (replacing the in-browser stand-in)
 - [ ] Keep daily user counts so trends and "more like this" use real history
 - [ ] Theme clustering beyond the product list
-- [ ] Optional extra data source, so a deployment can plug in its own competition data
 - [ ] Downloadable daily data
 - [ ] Custom domain, then rename the Worker, D1 and data repository to Nichedawn
 - [ ] Public site without the password
-
-## Legacy Python scanner
-
-The first version lives in [`scanner/cws-new-terms/`](scanner/cws-new-terms/README.md) and still runs from [`cws-new-terms.yml`](.github/workflows/cws-new-terms.yml). It stays until the TypeScript scan has matched it for long enough, then it will be removed.
 
 ## Self-hosting
 
 You can run your own copy on a free GitHub account and a Cloudflare account with Workers and D1.
 
-1. **Fork** this repository and create an empty **private data repository** for the results.
+1. **Fork** this repository, set `USER_AGENT` in `src/config.ts` to name your fork, and create an empty **data repository** for the results.
 2. **Add the secrets** listed under [Secrets](#secrets). Set the `DATA_REPO` variable to your data repository as `owner/name`.
 3. **Run the scan** once from the Actions tab (`scan`), then `deploy`. From then on both run every morning.
 4. Open the Worker URL and sign in with `VIEW_PASSWORD`.
 
 The D1 database `cws-new-terms` is created on the first run. The first scan only records a baseline snapshot; new extensions and terms show from the second day on.
 
-Please scan politely: keep the default batch sizes and caps in `SCAN`, run at most once a day, and respect the store's terms and `robots.txt`.
+Please scan politely: keep the defaults in `SCAN`, run at most once a day, keep to the sitemap and detail pages, and respect the store's terms and `robots.txt`.
 
 ## Contributing
 
