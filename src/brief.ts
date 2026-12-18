@@ -9,6 +9,7 @@ import { GAP, HOSTS, JUDGE as J, NEEDS_DEVICE, OFF_LIMITS } from "./config";
 import { entrants, toks } from "./check";
 import { staleLeader } from "./gaps";
 import { has } from "./judge";
+import { daysLeft } from "./record";
 import type { Gap, Item, Stat, Verdict, VerdictKind } from "./types";
 
 export interface Rival {
@@ -40,6 +41,8 @@ export interface Brief {
   /** days since the first of them launched, and days left before the rules call the term late */
   wave_days: number | null;
   days_left: number | null;
+  /** what closes the window first: the term's age, or the leader reaching J.lateLeader users at its pace */
+  closes_by?: "age" | "leader";
   /** the biggest extensions with the term, biggest first; the first is the leader */
   rivals: Rival[];
   /** weak points of the leader that the store data shows */
@@ -88,13 +91,14 @@ export function makeBrief(s: Stat, items: Record<string, Item>, v: Verdict, now:
   const flags = [...has(s.q, OFF_LIMITS).map((w) => `Off-limits category (${w}): the store or the site it touches may not allow it.`),
     ...has(s.q, NEEDS_DEVICE).map((w) => `Needs a device to test (${w}).`)];
 
+  const left = ents.length ? daysLeft(v.wave_days, ents[0].users, v.leader_pace) : null;
   return {
     term: s.q, verdict: v.verdict, score: v.score, reasons: v.reasons,
     host: has(s.q, HOSTS).sort((a, b) => b.length - a.length)[0] ?? null,
     category: [...cats].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
     matched: rel.length, entrants: ents.length,
     wave_days: ents.length ? v.wave_days : null,
-    days_left: ents.length ? Math.max(0, J.lateDays - v.wave_days) : null,
+    days_left: left ? left.days : null, ...(left ? { closes_by: left.by } : {}),
     rivals, weak, hints, flags, gap: staleLeader(s, items, now),
   };
 }

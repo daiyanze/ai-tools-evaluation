@@ -131,7 +131,7 @@ describe("brief and prototype prompt", () => {
   const s = stat("claude export", its, NOW);
   const b = makeBrief(s, Object.fromEntries(its.map((x) => [x.id, x])), judge(s), NOW);
   test("the brief is read off the store data", () => {
-    expect(b).toMatchObject({ term: "claude export", verdict: "GO", host: "claude", category: "productivity/tools", matched: 3, entrants: 3, wave_days: 3, days_left: 11 });
+    expect(b).toMatchObject({ term: "claude export", verdict: "GO", host: "claude", category: "productivity/tools", matched: 3, entrants: 3, wave_days: 3, days_left: 1, closes_by: "leader" });
     expect(b.rivals.map((r) => [r.name, r.users, r.publisher])[0]).toEqual(["Claude Export to PDF", 900, "Pub 1"]);
     expect(b.weak).toEqual(["The biggest one has only 900 users.", "The leader is rated 2.9 from 40 ratings."]);
     expect(b.hints).toEqual(["markdown", "pdf"]);

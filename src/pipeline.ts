@@ -13,6 +13,7 @@ import { blobs, parseItems, shardEntries, shardUrls, slugName } from "./cws";
 import { entrants, stat, toks } from "./check";
 import { loadExtra } from "./extra";
 import { findGaps } from "./gaps";
+import { followUps, payoff } from "./record";
 import { COLS, judgeAll } from "./judge";
 import { find, grams } from "./terms";
 import { getJson, putJson, type Store } from "./store";
@@ -255,7 +256,9 @@ export async function findTerms(c: Ctx, nDetails: number) {
       .map((x) => [x.id, x.name, x.users ?? "", x.rating ?? "", x.nr ?? "", x.cat ?? "", iso(x.created), x.site ?? ""])]), "text/csv; charset=utf-8");
 
   // the extensions of each term: every id in the store whose name has the term, newest known first
-  const terms = [...new Set([...cand.slice(0, SCAN.maxTerms).map((t) => t.term), ...WATCH_TERMS])];
+  // plus the terms flagged earlier that are due for a 7, 30 or 90 day reading (the track record)
+  const due = followUps(await getJson<TermIndex>(c.store, "index/terms.json", {}), c.day);
+  const terms = [...new Set([...cand.slice(0, SCAN.maxTerms).map((t) => t.term), ...WATCH_TERMS, ...due])];
   const names: [string, string][] = [...snap].map(([id, slug]) => [id, toks(catalog.get(id)?.name ?? slugName(slug)).join(" ")]);
   const match: Record<string, string[]> = {};
   const capped: Record<string, number> = {};
@@ -416,6 +419,7 @@ export async function report(c: Ctx) {
     if (Object.keys(kept).length) pruned[t] = kept;
   }
   await putJson(st, "index/terms.json", pruned);
+  await putJson(st, "index/payoff.json", payoff(out, c.day));
   await putJson(st, "latest.json", { ...meta, day: c.day, finished: Math.floor(Date.now() / 1000) });
   return meta;
 }
