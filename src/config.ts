@@ -24,7 +24,9 @@ export const SCAN = {
   detailsPerBatch: 100,
   queriesPerBatch: 100,
   checksPerBatch: 50,
-  connections: 6, // Workers allow 6 simultaneous outbound connections per invocation
+  connections: 4, // requests in flight per batch; scan.ts runs one batch at a time
+  retries: 10, // tries per request (2026-12-17 Grant: max 10, 30 s apart)
+  retryDelayMs: 30_000,
   keepRunsDays: 30,
   trendDays: 90,
 };
