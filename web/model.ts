@@ -122,6 +122,58 @@ export function markMoves(today: Term[], previous: Term[] | null): Term[] {
   });
 }
 
+// ---------------------------------------------------------------- in plain words
+
+/** Days left before the scan's rules call a term late; 0 when it already is, null when nobody has entered. */
+export const daysLeft = (t: Pick<Term, "age" | "entrants">) => (t.entrants > 0 ? Math.max(0, J.lateDays - t.age) : null);
+
+const plural = (n: number, one: string, many = one + "s") => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+
+/**
+ * One term in two short sentences a newcomer can read without knowing the columns:
+ * what is there now, and how much time is left.
+ */
+export function plain(t: Term): { now: string; window: string } {
+  if (t.entrants <= 0) return { now: "No new extension uses this term in its name yet.", window: "Nothing to measure: either nobody has moved, or there is no demand." };
+  const pace = Math.round(t.pace);
+  const now = `First appeared ${plural(t.age, "day")} ago. ${plural(t.entrants, "extension")} so far; the biggest has ${plural(Math.round(t.leaderUsers), "user")}` +
+    (pace > 0 ? ` and gains about ${pace.toLocaleString("en-US")} a day.` : ".");
+  const left = daysLeft(t)!;
+  const window = t.status === "Taken" ? "Taken: an extension with 10,000+ users already owns this term."
+    : t.status === "Suspected spam" ? "Looks like spam: many near-identical extensions with almost no users."
+    : t.status === "Crowded" ? "Crowded: ten or more extensions already share this term."
+    : left > 0 ? `About ${plural(left, "day")} left to be early.`
+    : "Past the early window: later copies of a term usually stay small.";
+  return { now, window };
+}
+
+/** A scan day with its terms, newest day first when passed to pickToday. */
+export interface DayTerms { day: string; terms: Term[] }
+export interface Pick3 extends Term { day: string; open: boolean }
+
+/**
+ * The terms most worth building right now: still inside the early window, not taken, crowded or spam,
+ * best score first. The newest scan is used first; older scans only fill the places it leaves empty,
+ * and only then terms whose window has closed.
+ */
+export function pickToday(days: DayTerms[], n = 3): Pick3[] {
+  const buildable = (t: Term) => t.entrants > 0 && (t.status === "New" || t.status === "Heating");
+  const out: Pick3[] = [], seen = new Set<string>();
+  const take = (open: boolean) => {
+    for (const { day, terms } of days) {
+      for (const t of [...terms].filter((t) => buildable(t) && (daysLeft(t)! > 0) === open).sort((a, b) => b.score - a.score)) {
+        if (out.length >= n) return;
+        if (!seen.has(t.term)) { seen.add(t.term); out.push({ ...t, day, open }); }
+      }
+      // a term seen on a newer day is not offered again from an older one, whatever became of it
+      for (const t of terms) seen.add(t.term);
+    }
+  };
+  take(true);
+  if (out.length < n) { seen.clear(); for (const t of out) seen.add(t.term); take(false); }
+  return out;
+}
+
 // ---------------------------------------------------------------- filters
 
 /** A box on the map, in the data's own units so it reads as a rule and survives in a link. */

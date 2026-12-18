@@ -1,7 +1,7 @@
 // The rules behind the Terms page: reading judged.csv, status, score, filters and the link format.
 import { describe, expect, test } from "bun:test";
 import {
-  apply, applyBase, brushText, earlyScore, fromQuery, markMoves, mostSimilar, noFilters, pageOf, parseCsv, similarity, statusOf, SWEET_SPOT,
+  apply, applyBase, brushText, earlyScore, fromQuery, markMoves, mostSimilar, noFilters, pageOf, parseCsv, daysLeft, pickToday, plain, similarity, statusOf, SWEET_SPOT,
   termsFromCsv, themeOf, toQuery, type Filters, type Term,
 } from "../web/model";
 
@@ -165,5 +165,49 @@ describe("paging", () => {
 
   test("no rows is one empty page", () => {
     expect(pageOf(0, 0, 25)).toEqual({ page: 0, pages: 1, from: 0, to: 0 });
+  });
+});
+
+describe("in plain words", () => {
+  test("says what is there and how long is left", () => {
+    const p = plain(term({ status: "New", age: 5, entrants: 1, leaderUsers: 23, pace: 4.6 }));
+    expect(p.now).toBe("First appeared 5 days ago. 1 extension so far; the biggest has 23 users and gains about 5 a day.");
+    expect(p.window).toBe("About 9 days left to be early.");
+  });
+
+  test("a closed window, a taken term and an empty term each say so", () => {
+    expect(plain(term({ status: "Heating", age: 19 })).window).toStartWith("Past the early window");
+    expect(plain(term({ status: "Taken", age: 2 })).window).toStartWith("Taken");
+    expect(plain(term({ entrants: 0 })).now).toStartWith("No new extension");
+    expect(daysLeft(term({ entrants: 0 }))).toBeNull();
+    expect(daysLeft(term({ age: 14 }))).toBe(0);
+  });
+});
+
+describe("today's picks", () => {
+  const d = (day: string, ...terms: Term[]) => ({ day, terms });
+  test("open, buildable terms of the newest scan first, best score first", () => {
+    const out = pickToday([d("2026-12-18",
+      term({ term: "b", score: 50 }), term({ term: "a", score: 80 }), term({ term: "taken", status: "Taken", score: 99 }),
+      term({ term: "spam", status: "Suspected spam", score: 90 }), term({ term: "empty", entrants: 0, score: 95 }), term({ term: "c", score: 40 }), term({ term: "d", score: 30 }))]);
+    expect(out.map((t) => t.term)).toEqual(["a", "b", "c"]);
+    expect(out.every((t) => t.open && t.day === "2026-12-18")).toBe(true);
+  });
+
+  test("older scans fill the gaps, but not with a term the newer scan has moved on from", () => {
+    const out = pickToday([
+      d("2026-12-18", term({ term: "a" }), term({ term: "gone", status: "Taken" })),
+      d("2026-12-17", term({ term: "gone", score: 90 }), term({ term: "old", score: 70 }), term({ term: "a", score: 99 })),
+    ]);
+    expect(out.map((t) => [t.term, t.day])).toEqual([["a", "2026-12-18"], ["old", "2026-12-17"]]);
+  });
+
+  test("terms past the window come last and are marked", () => {
+    const out = pickToday([d("2026-12-18", term({ term: "late", status: "Heating", age: 20, score: 90 }), term({ term: "early", age: 3, score: 10 }))]);
+    expect(out.map((t) => [t.term, t.open])).toEqual([["early", true], ["late", false]]);
+  });
+
+  test("nothing buildable gives an empty list", () => {
+    expect(pickToday([d("2026-12-18", term({ status: "Dormant", entrants: 0 }))])).toEqual([]);
   });
 });
