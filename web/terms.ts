@@ -29,7 +29,7 @@ const LANE_RULE: Record<Status, string> = {
   New: "First entrant at most 7 days ago",
   Heating: "Leader gaining 10+ users a day, nobody at 10k yet",
   Crowded: "10 or more entrants share the term",
-  Taken: "An extension with 10,000+ users is on page 1",
+  Taken: "An extension with 10,000+ users already has this term",
   "Suspected spam": "Many entrants with almost no users",
   Dormant: "No entrants, or nobody is growing",
 };

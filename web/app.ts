@@ -208,7 +208,7 @@ ${details("Table", ["category", "new"], d.cats.map(([c, n]) => [c, fmt(n)]), [1]
 
 type Status = "new" | "rising" | "flat" | "taken" | "gone";
 const STATUS: Record<Status, string> = { new: "new", rising: "rising", flat: "flat", taken: "taken", gone: "not seen today" };
-const METRIC = { u: [1, "Users of new entrants (total)"], n: [0, "New entrants on page 1"], lu: [2, "Leader users"] } as const;
+const METRIC = { u: [1, "Users of new entrants (total)"], n: [0, "New entrants"], lu: [2, "Leader users"] } as const;
 
 async function trends() {
   const [idx, days] = await Promise.all([load<TermIndex>("/data/index/terms.json"), load<Days>("/data/index/days.json")]);
@@ -232,7 +232,7 @@ async function trends() {
 
   app.innerHTML = `<h1>Keyword trends</h1>
 <p class="sub">Every term the scan has checked, day by day over the last ${ds.length} day(s). The numbers count relevant extensions launched in the last 120 days that have the term in their name.
-<b>new</b> = first seen in the last 2 days · <b>rising</b> = their total users grew 20%+ (and 20+) over the last 3 checks · <b>taken</b> = a relevant extension with 10,000+ users is on page 1.</p>
+<b>new</b> = first seen in the last 2 days · <b>rising</b> = their total users grew 20%+ (and 20+) over the last 3 checks · <b>taken</b> = a relevant extension with 10,000+ users already has the term.</p>
 <h2>Compare</h2>
 <div class="controls"><label for="metric">Measure</label><select id="metric">${Object.entries(METRIC).map(([k, [, n]]) => `<option value="${k}">${n}</option>`).join("")}</select><span id="leg"></span></div>
 <div class="card" id="cmp"></div>
