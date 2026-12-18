@@ -13,9 +13,9 @@ measures how crowded each one already is, and scores how early you still are.
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178c6?logo=typescript&logoColor=white)
 ![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers%20%2B%20D1-f38020?logo=cloudflare&logoColor=white)
 ![GitHub Actions](https://img.shields.io/badge/schedule-daily%2007%3A30%20JST-2088ff?logo=githubactions&logoColor=white)
-![Private](https://img.shields.io/badge/source-private-555)
+![License: MIT](https://img.shields.io/badge/license-MIT-c2410c)
 
-[How it works](#how-it-works) · [Quick start](#quick-start) · [Project layout](#project-layout) · [Configuration](#configuration) · [Roadmap](#roadmap)
+[How it works](#how-it-works) · [Quick start](#quick-start) · [Self-hosting](#self-hosting) · [Configuration](#configuration) · [Roadmap](#roadmap) · [Contributing](#contributing)
 
 </div>
 
@@ -193,7 +193,7 @@ Everything tunable lives in [`src/config.ts`](src/config.ts).
 
 ### Secrets
 
-Set under repository **Settings → Secrets and variables → Actions**.
+Set under repository **Settings → Secrets and variables → Actions** (needed only to run the scheduled scan and deploy in your own fork).
 
 | Name | Needed for |
 | --- | --- |
@@ -210,6 +210,8 @@ Set under repository **Settings → Secrets and variables → Actions**.
 - [ ] The scan writes status, 0–100 score and tags itself (replacing the in-browser stand-in)
 - [ ] Keep daily user counts so trends and "more like this" use real history
 - [ ] Theme clustering beyond the product list
+- [ ] Optional extra data source, so a deployment can plug in its own competition data
+- [ ] Downloadable daily data
 - [ ] Custom domain, then rename the Worker, D1 and data repository to Nichedawn
 - [ ] Public site without the password
 
@@ -217,6 +219,28 @@ Set under repository **Settings → Secrets and variables → Actions**.
 
 The first version lives in [`scanner/cws-new-terms/`](scanner/cws-new-terms/README.md) and still runs from [`cws-new-terms.yml`](.github/workflows/cws-new-terms.yml). It stays until the TypeScript scan has matched it for long enough, then it will be removed.
 
+## Self-hosting
+
+You can run your own copy on a free GitHub account and a Cloudflare account with Workers and D1.
+
+1. **Fork** this repository and create an empty **private data repository** for the results.
+2. **Add the secrets** listed under [Secrets](#secrets). Set the `DATA_REPO` variable to your data repository's name.
+3. **Run the scan** once from the Actions tab (`scan`), then `deploy`. From then on both run every morning.
+4. Open the Worker URL and sign in with `VIEW_PASSWORD`.
+
+The D1 database `cws-new-terms` is created on the first run. The first scan only records a baseline snapshot; new extensions and terms show from the second day on.
+
+Please scan politely: keep the default batch sizes and caps in `SCAN`, run at most once a day, and respect the store's terms and `robots.txt`.
+
+## Contributing
+
+Issues and pull requests are welcome.
+
+- Open an issue first for anything bigger than a small fix, so we can agree on the approach.
+- Keep pull requests focused; run `bun run typecheck && bun test && bun run build` before pushing (CI runs the same).
+- Rule changes in `src/judge.ts` or `web/model.ts` need a test in `test/` and a sentence on the store evidence behind them.
+- Do not commit scan data or secrets.
+
 ## License
 
-Private and proprietary. © 2026 Nichedawn. All rights reserved.
+[MIT](LICENSE) © 2026 Nichedawn
