@@ -83,7 +83,7 @@ For each term the scan looks up the extensions whose name contains it (from the 
 | 07:30 | `bun run scan` runs the whole scan | GitHub Actions, [`scan.yml`](.github/workflows/scan.yml) |
 | right after | results committed to the private data repository | `daiyanze/cws-new-terms-data` |
 | right after | the same day written to Cloudflare D1 | database `cws-new-terms` |
-| 08:00 | extra data taken in (if any), pages rebuilt and deployed | Worker `cws-new-terms`, [`deploy.yml`](.github/workflows/deploy.yml) |
+| 08:00 | extra data taken in (if any), pages rebuilt and deployed | Worker `nichedawn`, [`deploy.yml`](.github/workflows/deploy.yml) |
 
 Both workflows can also be started by hand from the Actions tab. The Worker only serves pages (behind a password); it never scans.
 

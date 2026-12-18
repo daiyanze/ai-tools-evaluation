@@ -28,7 +28,7 @@ function authorized(req: Request, env: Env) {
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     if (!authorized(req, env))
-      return new Response("Password required", { status: 401, headers: { "WWW-Authenticate": 'Basic realm="cws-new-terms"' } });
+      return new Response("Password required", { status: 401, headers: { "WWW-Authenticate": 'Basic realm="nichedawn"' } });
     const url = new URL(req.url);
     // a missing data file is a 404, not the app shell
     if (url.pathname.startsWith("/data/")) {
