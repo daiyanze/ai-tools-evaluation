@@ -59,15 +59,19 @@ export async function termsPage(c: Ctx) {
   let sortKey: keyof Term = "score", dir = -1;
 
   document.title = "Terms · Nichedawn";
-  app.innerHTML = `<div class="phead"><div><h1>Terms</h1><p class="sub" id="hint"></p></div>
-<div class="seg" role="group" aria-label="View">${VIEWS.map(([k, n]) => `<button type="button" data-view="${k}">${n}</button>`).join("")}</div></div>
-<div class="fbar">
-<span class="lab">Status</span>${STATUSES.map((s) => `<button type="button" class="pill st ${cls(s)}" data-status="${s}"><i></i>${s}<b></b></button>`).join("")}
-<span class="sep"></span><span class="lab">Score</span>${[0, 20, 40, 60].map((m) => `<button type="button" class="pill" data-min="${m}">${m ? "≥ " + m : "Any"}</button>`).join("")}
-<span class="sep"></span><input type="search" id="tq" placeholder="Search terms" aria-label="Search terms">
-<span id="chips"></span>
-<span class="right"><span class="meta" id="tcount"></span><button type="button" id="treset">Reset</button>
-<label class="meta" for="tday">Scan</label><select id="tday">${[...ds].reverse().map((d) => `<option${d === day ? " selected" : ""}>${d}</option>`).join("")}</select></span></div>
+  const themeNames = [...new Set(all.map((t) => t.theme))].sort((x, y) => Number(x === "Other") - Number(y === "Other") || x.localeCompare(y));
+  // Every control has a fixed place: nothing is added to or removed from the bars while filtering, so they never reflow.
+  app.innerHTML = `<div class="phead"><h1>Terms</h1>
+<span class="right"><label class="meta" for="tday">Scan</label><select id="tday">${[...ds].reverse().map((d) => `<option${d === day ? " selected" : ""}>${d}</option>`).join("")}</select></span></div>
+<div class="seg tabs" role="group" aria-label="View">${VIEWS.map(([k, n]) => `<button type="button" data-view="${k}">${n}</button>`).join("")}</div>
+<p class="sub hint" id="hint"></p>
+<div class="fbar rows">
+<div class="frow"><span class="lab">Status</span><span class="fgroup">${STATUSES.map((s) => `<button type="button" class="pill st ${cls(s)}" data-status="${s}"><i></i>${s}<b></b></button>`).join("")}</span>
+<input type="search" id="tq" class="right" placeholder="Search terms" aria-label="Search terms"></div>
+<div class="frow"><span class="lab">Score</span><span class="fgroup">${[0, 20, 40, 60].map((m) => `<button type="button" class="pill" data-min="${m}">${m ? "≥ " + m : "Any"}</button>`).join("")}</span>
+<span class="lab" id="tthl">Theme</span><select id="ttheme" aria-labelledby="tthl"><option value="">Any</option>${themeNames.map((n) => `<option>${esc(n)}</option>`).join("")}</select>
+<button type="button" class="pill" id="xbrush">Map selection<span class="x" aria-hidden="true">×</span></button>
+<span class="right"><span class="meta mono" id="tcount" aria-live="polite"></span><button type="button" id="treset">Reset</button></span></div></div>
 <div id="tview"></div>`;
 
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -215,11 +219,14 @@ ${list.length ? "" : "<p class='meta'>No other term passes these filters.</p>"}<
     app.querySelectorAll<HTMLElement>("[data-min]").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.min) === f.min)));
     $("hint").textContent = VIEWS.find((v) => v[0] === view)![2];
     $("tcount").textContent = `${rows.length} of ${all.length} terms`;
-    $("chips").innerHTML = (f.brush ? `<button type="button" class="pill on" id="xbrush" title="${esc(brushText(f.brush))}">Map selection ×</button>` : "") +
-      (f.theme ? `<button type="button" class="pill on" id="xtheme">Theme: ${esc(f.theme)} ×</button>` : "");
-    const xb = document.getElementById("xbrush"), xt = document.getElementById("xtheme");
-    if (xb) xb.onclick = () => { f.brush = null; draw(); };
-    if (xt) xt.onclick = () => { f.theme = ""; draw(); };
+    const th = $<HTMLSelectElement>("ttheme");
+    // A theme from a link that this scan does not have still shows as the choice.
+    if (f.theme && ![...th.options].some((o) => o.value === f.theme)) th.add(new Option(f.theme));
+    th.value = f.theme;
+    const xb = $("xbrush");
+    xb.classList.toggle("on", !!f.brush);
+    xb.setAttribute("aria-pressed", String(!!f.brush));
+    xb.title = f.brush ? `Clear: ${brushText(f.brush)}` : "Open the map and drag a box to select terms";
 
     const p = toQuery(f);
     if (view !== "table") p.set("view", view);
@@ -239,6 +246,8 @@ ${list.length ? "" : "<p class='meta'>No other term passes these filters.</p>"}<
   }));
   app.querySelectorAll<HTMLElement>("[data-min]").forEach((b) => (b.onclick = () => { f.min = Number(b.dataset.min); draw(); }));
   $("tq").addEventListener("input", (e) => { f.q = (e.target as HTMLInputElement).value; draw(); });
+  $<HTMLSelectElement>("ttheme").onchange = (e) => { f.theme = (e.target as HTMLSelectElement).value; draw(); };
+  $("xbrush").onclick = () => { if (f.brush) f.brush = null; else view = "map"; draw(); };
   $("treset").onclick = () => { f = noFilters(); ($("tq") as HTMLInputElement).value = ""; draw(); };
   ($("tday") as HTMLSelectElement).onchange = (e) => {
     const p = new URLSearchParams(location.search);
