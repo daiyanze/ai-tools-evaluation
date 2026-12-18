@@ -200,7 +200,7 @@ Set under repository **Settings → Secrets and variables → Actions** (needed 
 | `DATA_REPO_TOKEN` | fine-grained token with Contents read/write on the data repository only; the scan fails without it |
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Workers Scripts Edit and D1 Edit; without them D1 and deploy are skipped |
 | `VIEW_PASSWORD` | password for the pages (any user name) |
-| `DATA_REPO` (variable, optional) | the data repository's name, if it is not `cws-new-terms-data` |
+| `DATA_REPO` (variable, optional) | the data repository as `owner/name` (default `daiyanze/cws-new-terms-data`) |
 
 ## Roadmap
 
@@ -224,7 +224,7 @@ The first version lives in [`scanner/cws-new-terms/`](scanner/cws-new-terms/READ
 You can run your own copy on a free GitHub account and a Cloudflare account with Workers and D1.
 
 1. **Fork** this repository and create an empty **private data repository** for the results.
-2. **Add the secrets** listed under [Secrets](#secrets). Set the `DATA_REPO` variable to your data repository's name.
+2. **Add the secrets** listed under [Secrets](#secrets). Set the `DATA_REPO` variable to your data repository as `owner/name`.
 3. **Run the scan** once from the Actions tab (`scan`), then `deploy`. From then on both run every morning.
 4. Open the Worker URL and sign in with `VIEW_PASSWORD`.
 
