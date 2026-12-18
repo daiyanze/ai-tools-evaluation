@@ -1,4 +1,4 @@
-/** Find terms concentrated in recently launched extensions (port of terms.py). */
+/** Find terms concentrated in recently launched extensions. */
 import type { Candidate, Item } from "./types";
 
 const STOP = new Set(
@@ -20,8 +20,12 @@ export function grams(name: string | null): Set<string> {
   return g;
 }
 
-export function find(its: Item[], now = Date.now() / 1000, newDays = 45, oldDays = 90, minItems = 3): Candidate[] {
-  const old = new Map<string, number>();
+/**
+ * `oldCounts`: how many older extensions carry each term, counted elsewhere (the whole store's names);
+ * added to the old ones found in `its`.
+ */
+export function find(its: Item[], now = Date.now() / 1000, newDays = 45, oldDays = 90, minItems = 3, oldCounts?: Map<string, number>): Candidate[] {
+  const old = new Map<string, number>(oldCounts);
   const neu = new Map<string, Item[]>();
   for (const x of its) {
     if (!x.created) continue;

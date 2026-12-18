@@ -1,20 +1,23 @@
 /**
- * The daily scan as independent batches plus a few merge steps (scripts/scan.ts runs the batches
- * 6 at a time; each batch writes its result as a part file under tmp/ that the next merge reads).
+ * The daily scan as independent fetch batches plus a few merge steps (scripts/scan.ts runs the
+ * batches one at a time; each writes its result as a part file under tmp/ that the next merge reads).
  *
- *   start ─┬─ shards batches ── diff ── details batches ─┬─ terms ── check batches ── report ── finish
- *          └─ sweep batches ─────────────────────────────┘
+ *   start ── sitemap batches ── diff ── details batches ── terms ── lookup batches ── evidence ── report ── finish
+ *
+ * Only two kinds of store page are read: the sitemap and extension detail pages.
  */
-import { SCAN, WATCH_TERMS, seedQueries } from "./config";
-import { blobs, parseItems, shardIds, shardUrls } from "./cws";
-import { entrants, stat } from "./check";
+import { SCAN, WATCH_TERMS } from "./config";
+import { csv, parseCsv } from "./csv";
+import { blobs, parseItems, shardEntries, shardUrls, slugName } from "./cws";
+import { entrants, stat, toks } from "./check";
+import { loadExtra } from "./extra";
 import { COLS, judgeAll } from "./judge";
 import { find, grams } from "./terms";
 import { getJson, putJson, type Store } from "./store";
-import type { Candidate, DayData, DayMeta, Item, Stat, TermIndex } from "./types";
+import type { Candidate, CatalogItem, DayData, DayMeta, Evidence, Item, Stat, TermIndex } from "./types";
 
 export type FetchText = (url: string) => Promise<string>;
-export type Kind = "shards" | "details" | "sweep" | "check";
+export type Kind = "shards" | "details" | "lookup";
 export interface Job {
   run: string;
   day: string;
@@ -41,6 +44,8 @@ export const batches = (n: number, size: number) => Math.ceil(n / size);
 const tmp = (c: { run: string }, ...p: (string | number)[]) => ["tmp", c.run, ...p].join("/");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const SLIM = (x: Item): Item => ({ id: x.id, name: x.name, users: x.users, cat: x.cat, site: x.site, created: x.created, rating: x.rating, nr: x.nr });
+const CATALOG = "catalog/items.json";
+const iso = (t: number | null) => (t ? new Date(t * 1000).toISOString().slice(0, 10) : "");
 
 /** First error seen in this process, kept so the log can say why fetches failed. */
 export const firstError: { msg?: string } = {};
@@ -94,10 +99,8 @@ function storePage(html: string, url: string) {
   return html;
 }
 
-const getPage = (c: Ctx, url: string) => get(c, url, (h) => void storePage(h, url));
 
-const search = (c: Ctx, q: string) => getPage(c, `${c.base}/search/${encodeURIComponent(q)}?hl=en`).then(parseItems);
-export const sweepQueries = () => seedQueries();
+const getPage = (c: Ctx, url: string) => get(c, url, (h) => void storePage(h, url));
 
 // ---------------------------------------------------------------- start and batches
 
@@ -112,43 +115,22 @@ export async function start(c: Ctx) {
 export async function runJob(c: Ctx, job: Job): Promise<{ ok: boolean; errors: number; n: number }> {
   let part: Part<unknown>;
   if (job.kind === "shards") {
-    const res = await pool(job.urls!.map((u) => () => get(c, u).then(shardIds)));
-    const ids = res.flatMap((r) => r ?? []);
+    const res = await pool(job.urls!.map((u) => () => get(c, u).then(shardEntries)));
     const failed = res.filter((r) => r === null).length;
-    part = { ok: failed === 0, errors: failed, data: ids };
-  } else if (job.kind === "details") {
-    const ids = ((await c.store.getText(tmp(c, "new.txt"))) ?? "").split("\n").filter(Boolean).slice(0, SCAN.maxNew);
-    const mine = ids.slice(job.k * SCAN.detailsPerBatch, (job.k + 1) * SCAN.detailsPerBatch);
-    const res = await pool(mine.map((i) => () => get(c, `${c.base}/detail/x/${i}?hl=en`).then((h) => parseItems(h).get(i) ?? null)));
+    part = { ok: failed === 0, errors: failed, data: res.flatMap((r) => r ?? []) };
+  } else {
+    // details: the ids that are new today; lookup: the ids whose name has one of today's terms
+    const ids = ((await c.store.getText(tmp(c, job.kind === "details" ? "new.txt" : "need.txt"))) ?? "").split("\n").filter(Boolean);
+    const mine = (job.kind === "details" ? ids.slice(0, SCAN.maxNew) : ids).slice(job.k * SCAN.detailsPerBatch, (job.k + 1) * SCAN.detailsPerBatch);
+    const res = await pool(mine.map((i) => () => getPage(c, `${c.base}/detail/x/${i}?hl=en`).then((h) => parseItems(h).get(i) ?? null)));
     const data: Record<string, Item> = {};
     for (const v of res) if (v) data[v.id] = SLIM(v);
     part = { ok: true, errors: res.filter((r) => r === null).length, data };
-  } else if (job.kind === "sweep") {
-    const qs = sweepQueries().slice(job.k * SCAN.queriesPerBatch, (job.k + 1) * SCAN.queriesPerBatch);
-    const res = await pool(qs.map((q) => () => search(c, q)));
-    const data: Record<string, Item> = {};
-    for (const m of res) for (const [i, v] of m ?? []) data[i] = SLIM(v);
-    part = { ok: true, errors: res.filter((r) => r === null).length, data };
-  } else {
-    const qs = await getJson<string[]>(c.store, tmp(c, "qs.json"), []);
-    const mine = qs.slice(job.k * SCAN.checksPerBatch, (job.k + 1) * SCAN.checksPerBatch);
-    const res = await pool(mine.map((q) => () => search(c, q)));
-    const now = Date.now() / 1000;
-    const data: Stat[] = [];
-    mine.forEach((q, i) => {
-      const m = res[i];
-      if (!m) return;
-      const s = stat(q, [...m.values()], now);
-      s.rows = s.rows.map(({ name, users, age, rel, reln, site }) => ({ name, users, age, rel, reln, site }));
-      data.push(s);
-    });
-    part = { ok: true, errors: mine.length - data.length, data };
   }
   await putJson(c.store, tmp(c, job.kind, `${job.k}.json`), part);
   const n = Array.isArray(part.data) ? part.data.length : Object.keys(part.data as object).length;
   return { ok: part.ok, errors: part.errors, n };
 }
-
 
 async function readParts<T>(c: Ctx, kind: Kind, n: number): Promise<Part<T>[]> {
   const out: Part<T>[] = [];
@@ -156,50 +138,106 @@ async function readParts<T>(c: Ctx, kind: Kind, n: number): Promise<Part<T>[]> {
   return out;
 }
 
-// ---------------------------------------------------------------- merges
+// ---------------------------------------------------------------- snapshots and the catalog
 
-/** Today's sorted id list, the diff against the previous snapshot, and the new-id list for details. */
+/** A snapshot file: one "id<TAB>slug" per line, sorted by id (older snapshots have the id only). */
+export function parseSnapshot(text: string): Map<string, string> {
+  const m = new Map<string, string>();
+  for (const line of text.split("\n")) {
+    if (!line) continue;
+    const t = line.indexOf("\t");
+    m.set(t < 0 ? line : line.slice(0, t), t < 0 ? "" : line.slice(t + 1));
+  }
+  return m;
+}
+
+/** Today's snapshot, the diff against the previous one, and the new-id list for details. */
 export async function diff(c: Ctx, nShardBatches: number, prev: string) {
-  const parts = await readParts<string[]>(c, "shards", nShardBatches);
+  const parts = await readParts<[string, string][]>(c, "shards", nShardBatches);
   if (parts.some((p) => !p.ok)) throw new Error(`sitemap: ${parts.filter((p) => !p.ok).length} batch(es) failed`);
-  const cur = [...new Set(parts.flatMap((p) => p.data))].sort();
-  if (cur.length < SCAN.minIds) throw new Error(`incomplete sitemap: ${cur.length} ids`);
-  await c.store.putText(`snap/${c.day}.txt`, cur.join("\n"));
+  const cur = new Map<string, string>();
+  for (const p of parts) for (const [id, slug] of p.data) if (!cur.has(id)) cur.set(id, slug);
+  if (cur.size < SCAN.minIds) throw new Error(`incomplete sitemap: ${cur.size} ids`);
+  const ids = [...cur.keys()].sort();
+  await c.store.putText(`snap/${c.day}.txt`, ids.map((i) => `${i}\t${cur.get(i)}`).join("\n"));
   let neu: string[] = [];
   let gone = 0;
   const oldText = prev ? await c.store.getText(`snap/${prev}.txt`) : null;
   if (oldText) {
-    const old = new Set(oldText.split("\n"));
-    neu = cur.filter((i) => !old.has(i));
-    const curSet = new Set(cur);
-    for (const i of old) if (i && !curSet.has(i)) gone++;
+    const old = parseSnapshot(oldText);
+    neu = ids.filter((i) => !old.has(i));
+    for (const i of old.keys()) if (!cur.has(i)) gone++;
   }
   await c.store.putText(tmp(c, "new.txt"), neu.join("\n"));
-  return { ids: cur.length, new: neu.length, gone };
+  return { ids: ids.length, new: neu.length, gone };
 }
 
-const niceCat = (cat: string | null) => {
-  const s = (cat || "other").split("/").pop()!.replaceAll("_", " ");
-  return s.charAt(0).toUpperCase() + s.slice(1);
-};
-
-export async function findTerms(c: Ctx, nDetails: number, nSweep: number) {
-  const fresh = new Map<string, Item>();
-  for (const p of await readParts<Record<string, Item>>(c, "details", nDetails)) for (const v of Object.values(p.data ?? {})) fresh.set(v.id, v);
-  const all = new Map(fresh);
-  let sweepErrors = 0;
-  for (const p of await readParts<Record<string, Item>>(c, "sweep", nSweep)) {
-    sweepErrors += p.errors;
-    for (const v of Object.values(p.data ?? {})) if (!all.has(v.id)) all.set(v.id, v);
+/**
+ * Every extension whose detail page was read, kept between days. The first time, it is filled from the
+ * new.csv files of earlier runs.
+ */
+export async function loadCatalog(st: Store): Promise<Map<string, CatalogItem>> {
+  const saved = await st.getText(CATALOG);
+  if (saved) return new Map(Object.entries(JSON.parse(saved) as Record<string, CatalogItem>));
+  const cat = new Map<string, CatalogItem>();
+  for (const key of (await st.list("runs/")).filter((k) => k.endsWith("/new.csv"))) {
+    const day = key.split("/")[1];
+    const [, ...rows] = parseCsv((await st.getText(key)) ?? "");
+    for (const r of rows) {
+      if (r.length < 8 || cat.has(r[0])) continue;
+      const n = (v: string) => (v === "" || isNaN(Number(v)) ? null : Number(v));
+      cat.set(r[0], { id: r[0], name: r[1], users: n(r[2]), rating: n(r[3]), nr: n(r[4]), cat: r[5] || null,
+        created: r[6] ? Date.parse(r[6] + "T00:00:00Z") / 1000 : null, site: r[7] || null, seen: day, read: day });
+    }
   }
-  const its = [...all.values()];
-  const cand: Candidate[] = find(its, Date.now() / 1000, 45, 90, 3);
+  return cat;
+}
+
+/** Keep what can still matter: launched within 200 days, or read within 30. */
+function pruneCatalog(cat: Map<string, CatalogItem>, day: string, now: number) {
+  const readCut = new Date(Date.parse(day) - 30 * 864e5).toISOString().slice(0, 10);
+  for (const [id, x] of cat) if (x.read < readCut && !(x.created && now - x.created <= 200 * 86400)) cat.delete(id);
+}
+
+// ---------------------------------------------------------------- terms
+
+/** Ids whose name has every word of the term: name -> the words of the full name when known, of the slug otherwise. */
+export function matchTerm(term: string, names: [string, string][]): string[] {
+  const qt = toks(term);
+  if (!qt.length) return [];
+  const out: string[] = [];
+  for (const [id, name] of names) if (qt.every((t) => name.includes(t))) out.push(id);
+  return out;
+}
+
+export async function findTerms(c: Ctx, nDetails: number) {
+  const now = Date.now() / 1000;
+  const fresh = new Map<string, Item>();
+  let detailErrors = 0;
+  for (const p of await readParts<Record<string, Item>>(c, "details", nDetails)) {
+    detailErrors += p.errors;
+    for (const v of Object.values(p.data ?? {})) fresh.set(v.id, v);
+  }
+  const catalog = await loadCatalog(c.store);
+  for (const v of fresh.values()) catalog.set(v.id, { ...v, seen: catalog.get(v.id)?.seen ?? c.day, read: c.day });
+  const snap = parseSnapshot((await c.store.getText(`snap/${c.day}.txt`)) ?? "");
+
+  // how many older extensions carry each term: the whole store by slug, minus what we know is recent
+  const recent = (x: Item) => !!x.created && now - x.created <= 90 * 86400;
+  const oldCounts = new Map<string, number>();
+  for (const [id, slug] of snap) {
+    const known = catalog.get(id);
+    if (known && (recent(known) || fresh.has(id))) continue;
+    for (const g of grams(known?.name ?? slugName(slug))) oldCounts.set(g, (oldCounts.get(g) ?? 0) + 1);
+  }
+  const its = [...catalog.values()].filter(recent);
+  const cand: Candidate[] = find(its, now, 45, 90, 3, oldCounts);
   // terms concentrated in ids that appeared since the last snapshot (3+ publishers)
   if (fresh.size) {
     const by = new Map<string, Item[]>();
     for (const x of fresh.values()) for (const g of grams(x.name)) (by.get(g) ?? by.set(g, []).get(g)!).push(x);
     const known = new Set(cand.map((t) => t.term));
-    const allg = new Map<string, number>();
+    const allg = new Map(oldCounts);
     for (const x of its) if (!fresh.has(x.id)) for (const g of grams(x.name)) allg.set(g, (allg.get(g) ?? 0) + 1);
     for (const [g, v] of by) {
       if (!known.has(g) && v.length >= 3 && (allg.get(g) ?? 0) <= v.length && new Set(v.map((a) => a.site || a.id)).size >= 3)
@@ -208,41 +246,91 @@ export async function findTerms(c: Ctx, nDetails: number, nSweep: number) {
     }
   }
   // every new extension with its details, for the data repository and D1
-  const iso = (t: number | null) => (t ? new Date(t * 1000).toISOString().slice(0, 10) : "");
   await c.store.putText(`runs/${c.day}/new.csv`, csv([["id", "name", "users", "rating", "ratings", "category", "created", "site"],
     ...[...fresh.values()].sort((a, b) => (b.users ?? 0) - (a.users ?? 0))
       .map((x) => [x.id, x.name, x.users ?? "", x.rating ?? "", x.nr ?? "", x.cat ?? "", iso(x.created), x.site ?? ""])]), "text/csv; charset=utf-8");
-  const qs = [...new Set([...cand.slice(0, SCAN.maxTerms).map((t) => t.term), ...WATCH_TERMS])];
-  await putJson(c.store, tmp(c, "qs.json"), qs);
+
+  // the extensions of each term: every id in the store whose name has the term, newest known first
+  const terms = [...new Set([...cand.slice(0, SCAN.maxTerms).map((t) => t.term), ...WATCH_TERMS])];
+  const names: [string, string][] = [...snap].map(([id, slug]) => [id, toks(catalog.get(id)?.name ?? slugName(slug)).join(" ")]);
+  const match: Record<string, string[]> = {};
+  const capped: Record<string, number> = {};
+  const need = new Set<string>();
+  for (const q of terms) {
+    let ids = matchTerm(q, names);
+    if (ids.length > SCAN.matchCap) {
+      capped[q] = ids.length;
+      const born = (i: string) => catalog.get(i)?.created ?? 0;
+      ids = ids.sort((a, b) => born(b) - born(a)).slice(0, SCAN.matchCap);
+    }
+    match[q] = ids;
+    for (const i of ids) if (!fresh.has(i)) need.add(i);
+  }
+  await c.store.putText(tmp(c, "need.txt"), [...need].join("\n"));
+  await putJson(c.store, tmp(c, "terms.json"), { now, terms, match, capped });
   const cats = new Map<string, number>();
   for (const x of fresh.values()) cats.set(niceCat(x.cat), (cats.get(niceCat(x.cat)) ?? 0) + 1);
-  return { terms: qs.length, items: all.size, fresh: fresh.size, sweepErrors,
+  return { terms: terms.length, catalog: catalog.size, fresh: fresh.size, detailErrors, lookups: need.size,
     cats: [...cats].sort((a, b) => b[1] - a[1]).slice(0, 12) as [string, number][] };
+}
+
+const niceCat = (cat: string | null) => {
+  const s = (cat || "other").split("/").pop()!.replaceAll("_", " ");
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
+
+/** Put what was read today into the catalog and write the day's evidence file. */
+export async function evidence(c: Ctx, nDetails: number, nLookup: number, base: Omit<Evidence["base"], "checkErrors" | "sweepErrors">, cats: [string, number][]) {
+  const t = await getJson<{ now: number; terms: string[]; match: Record<string, string[]>; capped: Record<string, number> }>(c.store, tmp(c, "terms.json"), { now: 0, terms: [], match: {}, capped: {} });
+  const read = new Map<string, Item>();
+  let lookupErrors = 0, lookups = 0;
+  for (const p of await readParts<Record<string, Item>>(c, "details", nDetails)) for (const v of Object.values(p.data ?? {})) read.set(v.id, v);
+  for (const p of await readParts<Record<string, Item>>(c, "lookup", nLookup)) {
+    lookupErrors += p.errors;
+    for (const v of Object.values(p.data ?? {})) { read.set(v.id, v); lookups++; }
+  }
+  // a mostly failed lookup is not a result: stop before anything is saved
+  if (lookupErrors > Math.max(5, 0.2 * (lookups + lookupErrors)))
+    throw new Error(`lookup: ${lookupErrors} of ${lookups + lookupErrors} detail pages failed (${firstError.msg ?? "no message"})`);
+  const catalog = await loadCatalog(c.store);
+  for (const v of read.values()) catalog.set(v.id, { ...v, seen: catalog.get(v.id)?.seen ?? c.day, read: c.day });
+  pruneCatalog(catalog, c.day, t.now);
+  await putJson(c.store, CATALOG, Object.fromEntries([...catalog].sort((a, b) => (a[0] < b[0] ? -1 : 1))));
+  const items: Record<string, Item> = {};
+  for (const ids of Object.values(t.match)) for (const i of ids) if (read.has(i)) items[i] = read.get(i)!;
+  const ev: Evidence = { day: c.day, now: t.now, base: { ...base, sweepErrors: 0, checkErrors: lookupErrors }, cats, terms: t.terms, match: t.match, capped: t.capped, items };
+  await putJson(c.store, `runs/${c.day}/evidence.json`, ev);
+  return { lookups, lookupErrors, catalog: catalog.size, items: Object.keys(items).length };
 }
 
 // ---------------------------------------------------------------- report
 
-const csvCell = (v: unknown) => {
-  const s = v === null || v === undefined ? "" : String(v);
-  return /[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
-};
-const csv = (rows: unknown[][]) => rows.map((r) => r.map(csvCell).join(",")).join("\n") + "\n";
+/** The statistics of every term, from the day's evidence plus the optional extra source. */
+export function stats(ev: Evidence, extra: Record<string, Item[]> = {}): Stat[] {
+  return ev.terms.map((q) => {
+    const its = new Map<string, Item>();
+    for (const i of ev.match[q] ?? []) if (ev.items[i]) its.set(i, ev.items[i]);
+    for (const x of extra[q.toLowerCase()] ?? []) if (!its.has(x.id)) its.set(x.id, x);
+    const s = stat(q, [...its.values()], ev.now);
+    s.rows = s.rows.map(({ id, name, users, age, rel, reln, site }) => ({ id, name, users, age, rel, reln, site }));
+    return s;
+  });
+}
 
-export async function report(c: Ctx, nCheck: number, base: Omit<DayMeta, "checked" | "go" | "watch" | "skip" | "top" | "checkErrors">, cats: [string, number][]) {
-  const parts = await readParts<Stat[]>(c, "check", nCheck);
-  const out = parts.flatMap((p) => p.data ?? []);
-  const checkErrors = parts.reduce((s, p) => s + p.errors, 0);
-  // a mostly failed check is not a result: stop before anything is saved
-  if (checkErrors > Math.max(5, 0.2 * (out.length + checkErrors)))
-    throw new Error(`check: ${checkErrors} of ${out.length + checkErrors} searches failed (${firstError.msg ?? "no message"})`);
-  if (base.sweepErrors > 0.2 * sweepQueries().length)
-    throw new Error(`sweep: ${base.sweepErrors} of ${sweepQueries().length} searches failed (${firstError.msg ?? "no message"})`);
+/** Judge the day from runs/<day>/evidence.json (and extra/<day>.json when it exists) and write every result file. */
+export async function report(c: Ctx) {
+  const ev = await getJson<Evidence | null>(c.store, `runs/${c.day}/evidence.json`, null);
+  if (!ev) throw new Error(`no evidence for ${c.day}: run the scan first`);
+  const extra = await loadExtra(c.store, c.day);
+  const out = stats(ev, extra);
+  const { cats } = ev;
   out.sort((a, b) => Number(a.big_rel > 0) - Number(b.big_rel > 0) || b.new_users - a.new_users);
   const verdicts = judgeAll(out);
   const go = verdicts.filter((v) => v.verdict === "GO");
   const watch = verdicts.filter((v) => v.verdict === "WATCH");
-  const meta: DayMeta = { ...base, checked: out.length, go: go.length, watch: watch.length,
-    skip: verdicts.length - go.length - watch.length, top: (go[0] ?? watch[0])?.term ?? "", checkErrors };
+  const meta: DayMeta = { ...ev.base, checked: out.length, go: go.length, watch: watch.length,
+    skip: verdicts.length - go.length - watch.length, top: (go[0] ?? watch[0])?.term ?? "",
+    extra: ev.terms.filter((q) => extra[q.toLowerCase()]?.length).length };
   const byTerm = new Map(out.map((s) => [s.q, s]));
   const R = `runs/${c.day}/`;
   const st = c.store;
@@ -262,7 +350,8 @@ export async function report(c: Ctx, nCheck: number, base: Omit<DayMeta, "checke
     ...[...go, ...watch].slice(0, 30).map((v) => `| ${v.verdict} | ${v.score} | ${cell(v.term)} | ${cell(v.reasons)} | ${cell(v.leader)} |`)];
   if (!go.length && !watch.length) md.push("| - | - | nothing passed today | | |");
   await st.putText(R + "summary.md", md.join("\n") + "\n", "text/markdown; charset=utf-8");
-  await st.putText(R + "new.txt", (await st.getText(tmp(c, "new.txt"))) ?? "");
+  const newIds = await st.getText(tmp(c, "new.txt"));
+  if (newIds !== null) await st.putText(R + "new.txt", newIds);
 
   const shown = [...go, ...watch, ...verdicts.filter((v) => v.verdict === "SKIP").slice(0, 30)];
   const ents: DayData["entrants"] = {};
@@ -304,6 +393,7 @@ export async function finish(c: Ctx) {
   const oldSnaps = snaps.filter((k) => k < `snap/${c.day}.txt`).slice(0, -1);
   const cutoff = new Date(Date.now() - SCAN.keepRunsDays * 864e5).toISOString().slice(0, 10);
   const oldRuns = (await st.list("runs/")).filter((k) => k.split("/")[1] < cutoff);
-  await st.delete([...oldSnaps, ...oldRuns, ...(await st.list(`tmp/${c.run}/`))]);
+  const oldExtra = (await st.list("extra/")).filter((k) => k.split("/")[1] < cutoff);
+  await st.delete([...oldSnaps, ...oldRuns, ...oldExtra, ...(await st.list(`tmp/${c.run}/`))]);
   return { droppedSnapshots: oldSnaps.length, droppedRunFiles: oldRuns.length };
 }

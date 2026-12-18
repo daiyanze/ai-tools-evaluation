@@ -23,7 +23,7 @@ export interface Term {
   entrants: number;
   leader: string;
   leaderUsers: number;
-  /** relevant extensions with 10,000+ users on page 1 */
+  /** relevant extensions with 10,000+ users */
   big: number;
   verdict: string;
   reasons: string;

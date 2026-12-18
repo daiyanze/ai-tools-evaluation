@@ -39,6 +39,22 @@ jobs:
         uses: oven-sh/setup-bun@v2
       - if: steps.gate.outputs.go == 'true'
         run: bun install --frozen-lockfile
+      - name: Take in the optional extra data source
+        # nothing happens unless something filled the D1 table extra_items for today (see src/extra.ts)
+        if: steps.gate.outputs.go == 'true' && env.DATA_REPO_TOKEN != ''
+        run: |
+          day=$(TZ=Asia/Tokyo date +%F)
+          [ -f "data/runs/$day/evidence.json" ] || { echo "no scan for $day yet"; exit 0; }
+          bun run extra data --day "$day" | tee extra.log
+          grep -q " changed" extra.log || exit 0
+          bun run judge data --day "$day"
+          cd data
+          git config user.name "nichedawn deploy"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || { git commit -qm "judge $day with extra data"; git push; }
+          cd ..
+          bun run d1 data --day "$day"
       - if: steps.gate.outputs.go == 'true'
         run: bun run deploy
       - name: Set the page password

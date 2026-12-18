@@ -1,7 +1,7 @@
-/** Page-1 statistics for one term (port of check.py's stat). */
+/** Statistics for one term over the extensions found for it. */
 import type { Item, Row, Stat } from "./types";
 
-const toks = (s: string | null | undefined) => (s ?? "").toLowerCase().match(/[a-z0-9.]+/g) ?? [];
+export const toks = (s: string | null | undefined) => (s ?? "").toLowerCase().match(/[a-z0-9.]+/g) ?? [];
 
 export function stat(q: string, its: Item[], now = Date.now() / 1000): Stat {
   const qt = toks(q);
@@ -9,6 +9,7 @@ export function stat(q: string, its: Item[], now = Date.now() / 1000): Stat {
     const n = toks(x.name).join(" ");
     const d = toks(`${x.name ?? ""} ${x.desc ?? ""}`).join(" ");
     return {
+      id: x.id,
       name: x.name,
       users: x.users ?? 0,
       age: x.created ? Math.trunc((now - x.created) / 86400) : null,
@@ -35,7 +36,7 @@ export function stat(q: string, its: Item[], now = Date.now() / 1000): Stat {
   };
 }
 
-/** Relevant page-1 extensions launched in the last maxAge days, biggest first. */
+/** Relevant extensions launched in the last maxAge days, biggest first. */
 export function entrants(s: Stat, maxAge = 120): Row[] {
   return s.rows.filter((r) => r.rel && r.age !== null && r.age <= maxAge).sort((a, b) => b.users - a.users);
 }

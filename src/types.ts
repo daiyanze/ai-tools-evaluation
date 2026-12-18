@@ -1,4 +1,4 @@
-/** One extension as read from a store page (search, detail). `created` is in seconds since the epoch. */
+/** One extension as read from a store page. `created` is in seconds since the epoch. */
 export interface Item {
   id: string;
   name: string;
@@ -11,8 +11,9 @@ export interface Item {
   created: number | null;
 }
 
-/** One extension on page 1 of a search, as the checks keep it. */
+/** One extension counted for a term, as the checks keep it. */
 export interface Row {
+  id?: string;
   name: string;
   users: number;
   age: number | null;
@@ -21,7 +22,7 @@ export interface Row {
   site: string | null;
 }
 
-/** Page-1 statistics for one term. */
+/** Statistics for one term over the extensions found for it. */
 export interface Stat {
   q: string;
   n: number;
@@ -65,9 +66,36 @@ export interface Candidate {
   examples: string[];
 }
 
+/** An extension whose detail page the scan has read, kept between days in catalog/items.json. */
+export interface CatalogItem extends Item {
+  /** first day the scan read it */
+  seen: string;
+  /** last day the scan read it */
+  read: string;
+}
+
+/** Optional evidence from another source: term -> extensions to count for it (see src/extra.ts). */
+export type Extra = Record<string, Item[]>;
+
+/** Everything one day's verdicts are computed from (runs/<day>/evidence.json), so a day can be judged again. */
+export interface Evidence {
+  day: string;
+  now: number;
+  base: Omit<DayMeta, "checked" | "go" | "watch" | "skip" | "top" | "extra">;
+  cats: [string, number][];
+  terms: string[];
+  /** term -> ids of the extensions whose name has the term */
+  match: Record<string, string[]>;
+  /** terms with more name matches than SCAN.matchCap (only the cap was read) */
+  capped: Record<string, number>;
+  items: Record<string, Item>;
+}
+
 export interface DayMeta {
   new: number; gone: number; ids: number; fresh: number; checked: number; go: number; watch: number; skip: number;
   top: string; prev: string; sweepErrors: number; checkErrors: number;
+  /** terms that got evidence from the optional extra source */
+  extra?: number;
 }
 /** What the day page shows: everything it needs in one small file. */
 export interface DayData {

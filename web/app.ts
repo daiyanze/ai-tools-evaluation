@@ -191,9 +191,9 @@ ${details("Entrants table", ["extension", "users", "days"], rows.map((r) => [r.n
   app.innerHTML = `<h1>New-term scan ${day}</h1>
 <p class="sub">Compared with the snapshot of ${esc(m.prev || "n/a")}. Details read for ${fmt(m.fresh)} new extensions.
 ${prev ? `<a href="/day/${prev}">← ${prev}</a>` : ""} ${next ? `<a href="/day/${next}">${next} →</a>` : ""}</p>
-${tiles([["", fmt(m.new), "new extensions since the last snapshot"], ["", fmt(m.checked), "search terms checked"], ["go", m.go, "GO: build now"], ["watch", m.watch, "WATCH: look by hand"]])}
+${tiles([["", fmt(m.new), "new extensions since the last snapshot"], ["", fmt(m.checked), "terms checked"], ["go", m.go, "GO: build now"], ["watch", m.watch, "WATCH: look by hand"]])}
 <h2>GO and WATCH terms</h2>
-<p class="sub">Each dot is a relevant extension on page 1 of the store search, launched in the last 120 days. Right = newer, up = more users (log scale).</p>
+<p class="sub">Each dot is an extension with the term in its name, launched in the last 120 days. Right = newer, up = more users (log scale).</p>
 <div class="legend"><span><i style="background:var(--series-2)"></i>leader</span><span><i style="background:var(--series-1)"></i>other entrants</span></div>
 <div class="grid2">${cards.join("") || "<p class='meta'>Nothing passed on this day.</p>"}</div>
 <div class="grid2"><div><h2>New extensions by category</h2><div class="card">${hbars(d.cats)}
@@ -208,7 +208,7 @@ ${details("Table", ["category", "new"], d.cats.map(([c, n]) => [c, fmt(n)]), [1]
 
 type Status = "new" | "rising" | "flat" | "taken" | "gone";
 const STATUS: Record<Status, string> = { new: "new", rising: "rising", flat: "flat", taken: "taken", gone: "not seen today" };
-const METRIC = { u: [1, "Users of new entrants (total)"], n: [0, "New entrants on page 1"], lu: [2, "Leader users"] } as const;
+const METRIC = { u: [1, "Users of new entrants (total)"], n: [0, "New entrants"], lu: [2, "Leader users"] } as const;
 
 async function trends() {
   const [idx, days] = await Promise.all([load<TermIndex>("/data/index/terms.json"), load<Days>("/data/index/days.json")]);
@@ -231,8 +231,8 @@ async function trends() {
   let sortKey = "du", dir = -1;
 
   app.innerHTML = `<h1>Keyword trends</h1>
-<p class="sub">Every term the scan has checked, day by day over the last ${ds.length} day(s). The numbers count relevant extensions launched in the last 120 days that show on page 1 of the store search.
-<b>new</b> = first seen in the last 2 days · <b>rising</b> = their total users grew 20%+ (and 20+) over the last 3 checks · <b>taken</b> = a relevant extension with 10,000+ users is on page 1.</p>
+<p class="sub">Every term the scan has checked, day by day over the last ${ds.length} day(s). The numbers count relevant extensions launched in the last 120 days that have the term in their name.
+<b>new</b> = first seen in the last 2 days · <b>rising</b> = their total users grew 20%+ (and 20+) over the last 3 checks · <b>taken</b> = a relevant extension with 10,000+ users already has the term.</p>
 <h2>Compare</h2>
 <div class="controls"><label for="metric">Measure</label><select id="metric">${Object.entries(METRIC).map(([k, [, n]]) => `<option value="${k}">${n}</option>`).join("")}</select><span id="leg"></span></div>
 <div class="card" id="cmp"></div>

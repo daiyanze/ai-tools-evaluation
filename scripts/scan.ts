@@ -3,17 +3,25 @@
  *
  *   bun run scan [DATA_DIR] [--day YYYY-MM-DD]      (DATA_DIR defaults to ./data)
  *
- * DATA_DIR keeps: snap/ (the last 2 id snapshots, to find what is new), runs/<day>/ (report.csv,
- * judged.csv, new.csv, summary.md, new.txt, day.json; 30 days), index/ (days.json, terms.json; 90 days).
+ * DATA_DIR keeps: snap/ (the last 2 store snapshots, to find what is new), catalog/items.json (every
+ * extension read so far), runs/<day>/ (evidence.json, report.csv, judged.csv, new.csv, summary.md,
+ * new.txt, day.json; 30 days), index/ (days.json, terms.json; 90 days).
+ *
+ * It reads the store's sitemap and extension detail pages, nothing else, as USER_AGENT.
  */
 import { runScan, type Runner } from "../src/flow";
 import { firstError, pool, runJob, today, type Ctx } from "../src/pipeline";
-import { SCAN } from "../src/config";
+import { SCAN, USER_AGENT } from "../src/config";
 import { DirStore } from "../src/store";
 
-const HEADERS = { "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36", "Accept-Language": "en-US" };
+const HEADERS = { "User-Agent": USER_AGENT, "Accept-Language": "en-US" };
 async function fetchText(url: string) {
   const r = await fetch(url, { headers: HEADERS });
+  if (r.status === 429 || r.status === 503) {
+    // the store asks us to wait: do, then let the caller's retry go again
+    const wait = Math.min(Number(r.headers.get("Retry-After")) || 0, 600);
+    if (wait > 0) await new Promise((res) => setTimeout(res, wait * 1000));
+  }
   if (!r.ok) throw new Error(`HTTP ${r.status} for ${url}`);
   return r.text();
 }

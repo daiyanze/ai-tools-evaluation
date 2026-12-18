@@ -29,7 +29,7 @@ const LANE_RULE: Record<Status, string> = {
   New: "First entrant at most 7 days ago",
   Heating: "Leader gaining 10+ users a day, nobody at 10k yet",
   Crowded: "10 or more entrants share the term",
-  Taken: "An extension with 10,000+ users is on page 1",
+  Taken: "An extension with 10,000+ users already has this term",
   "Suspected spam": "Many entrants with almost no users",
   Dormant: "No entrants, or nobody is growing",
 };
@@ -179,7 +179,7 @@ ${[...ts].sort((a, b) => b.pace - a.pace || b.score - a.score).slice(0, 14).map(
 ${ts.length > 14 ? `<span class="meta small">+${ts.length - 14} more</span>` : ""}</div></section>`;
     }).join("") || "<p class='meta'>No term passes these filters.</p>"}</div>
 <div class="legend2"><span class="lab">Score</span>${[0, 1, 2, 3, 4].map((i) => `<span><i class="sh${i}"></i>${i * 20}${i === 4 ? "+" : ""}</span>`).join("")}
-<span class="meta small right">Click a theme name to see only that theme. Themes are the product names the scan searches for.</span></div>`;
+<span class="meta small right">Click a theme name to see only that theme. Themes are well-known product names found in the terms.</span></div>`;
     c.bindTips(body);
     body.querySelectorAll<HTMLElement>("[data-theme]").forEach((b) => (b.onclick = () => { f.theme = f.theme === b.dataset.theme ? "" : b.dataset.theme!; draw(); }));
   }

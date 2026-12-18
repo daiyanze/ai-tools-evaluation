@@ -62,7 +62,7 @@ export function judge(s: Stat): Verdict {
     return out("SKIP", 0);
   }
   if (s.big_rel > 0) {
-    reasons.push(`taken: ${s.big_rel} relevant extension(s) with ${J.takenUsers}+ users on page 1`);
+    reasons.push(`taken: ${s.big_rel} relevant extension(s) with ${J.takenUsers}+ users`);
     return out("SKIP", 0);
   }
   if (!ents.length) {
