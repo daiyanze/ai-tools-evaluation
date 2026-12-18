@@ -44,6 +44,10 @@ A weekly look sees a wave too late. Nichedawn looks every morning and tells you 
   - **Theme map**: terms grouped by the product they ride on (ChatGPT, Claude, Gemini, …).
   - **More like this**: pick a term and find others that look the same at the same age.
 - **Overview, day pages and keyword trends**: new extensions per day, by category, and every checked term day by day for up to 90 days.
+- **Instant check** at `/check`. Type any term and get the scan's verdict for it now: the extensions with the term in their name, how new they are and how fast they grow.
+- **Openings.** A term is flagged when its biggest extension left the store, or has had no update for a year.
+- **Alerts.** An Atom feed at `/feed.xml`, plus an optional daily Slack message and e-mail, for terms that became GO or WATCH and for new openings.
+- **MCP endpoint and downloads.** `/mcp` lets an AI assistant read the scan and run the instant check; `/export` lists every file (CSV and JSON) you can download.
 - **Shareable filters.** Every filter lives in the URL.
 - **Light and dark themes**, following the system setting.
 - **Two copies of every result**: committed to a data repository and written to Cloudflare D1.
@@ -139,6 +143,9 @@ bun run d1 [DATA_DIR] [--day YYYY-MM-DD] [--local]
 # pull the optional extra data for a day out of D1, then judge the day again (no store requests)
 bun run extra [DATA_DIR] [--day YYYY-MM-DD] [--local]
 bun run judge [DATA_DIR] [--day YYYY-MM-DD]
+
+# send the day's alerts to Slack and/or by e-mail (--dry prints them instead)
+bun run notify [DATA_DIR] [--day YYYY-MM-DD] [--dry]
 ```
 
 To preview with real data, clone the data repository and point `DATA_DIR` at it.
@@ -161,17 +168,24 @@ CI ([`ci.yml`](.github/workflows/ci.yml)) runs the typecheck, the tests and the 
 │   ├── pipeline.ts       each stage of the scan
 │   ├── judge.ts          GO / WATCH / SKIP rules
 │   ├── extra.ts          the optional extra data source
+│   ├── gaps.ts           openings: delisted or stale leaders
+│   ├── alerts.ts         what is new on a day; feed, Slack and e-mail text
+│   ├── names.ts          the store's name list, as the instant check reads it
+│   ├── live.ts           the instant check
+│   ├── mcp.ts            the MCP endpoint
 │   ├── config.ts         watch terms, User-Agent and every threshold
-│   └── index.ts          Worker: password check, then static pages and /data/
+│   └── index.ts          Worker: password check, then pages, /data/, /api/check, /feed.xml and /mcp
 ├── web/                  the site (bundled by Bun, no framework)
 │   ├── app.ts            router, overview, day and trends pages
 │   ├── terms.ts          Terms explorer and its five views
+│   ├── extras.ts         instant check, alerts-and-data page, openings block
 │   ├── model.ts          status, score, theme and filters (no DOM, tested)
 │   └── app.css
 ├── scripts/
 │   ├── scan.ts           bun run scan
 │   ├── judge.ts          bun run judge
 │   ├── extra.ts          bun run extra
+│   ├── notify.ts         bun run notify
 │   ├── d1.ts             bun run d1, and the D1 tables
 │   └── build.ts          bun run build
 ├── test/                 bun test
@@ -186,15 +200,44 @@ CI ([`ci.yml`](.github/workflows/ci.yml)) runs the typecheck, the tests and the 
 | --- | --- | --- |
 | `snap/` | the last two sitemap snapshots (one `id<TAB>slug` per line) and `LATEST` | 2 snapshots |
 | `catalog/items.json` | every extension whose detail page has been read, with when it was first seen | rolling |
-| `runs/<day>/` | `evidence.json` (the extensions found for each term), `report.csv`, `judged.csv`, `new.csv` (every new extension with details), `summary.md`, `new.txt`, `day.json` | 30 days |
+| `runs/<day>/` | `evidence.json` (the extensions found for each term), `report.csv`, `judged.csv`, `new.csv` (every new extension with details), `summary.md`, `new.txt`, `gaps.json` (openings), `day.json` | 30 days |
 | `extra/<day>.json` | optional extra evidence, `{ "<term>": [Item, ...] }` | as written |
 | `index/days.json`, `index/terms.json` | what the overview and trends pages read | 90 days |
 
-D1 tables: `days`, `judged`, `report`, `new_items`, `entrants`, and `extra_items` for the extra data source.
+D1 tables: `days`, `judged`, `report`, `new_items`, `entrants`, `gaps`, and `extra_items` for the extra data source.
 
 ### Extra data source
 
 Anything that knows which extensions belong to a term can add them. Write rows to the D1 table `extra_items(day, term, source, items)`, or drop `extra/<day>.json` into the data directory. The deploy job pulls the day's rows into that file with `bun run extra`, re-judges with `bun run judge` and republishes; an extension listed both ways counts once. With no rows, nothing happens. Details are at the top of [`src/extra.ts`](src/extra.ts).
+
+### Instant check
+
+`GET /api/check?term=<term>` judges any term with the rules of the daily scan, and the `/check` page shows the answer. The build writes the store's name list (every id with the words of its name, from the latest snapshot and the catalog) to `/data/names/`; the Worker finds the extensions with every word of the term in their name, takes the numbers the scan read that day from the catalog, and reads the store page of the others, at most `SCAN.matchCap` (60) pages per check, as `USER_AGENT`. An answer is cached for a day per term. Set the Worker variable `LIVE_CHECK` to `off` to answer from the catalog only. If you remove the password, put a rate limit in front of `/api/check` first.
+
+### Openings
+
+Two signals, written to `runs/<day>/gaps.json` and shown on the day page:
+
+- **Delisted**: an extension with `GAP.minUsers` (1,000) or more users left the store since the previous snapshot. Only extensions the scan has read before can be reported, so coverage grows with the catalog.
+- **Stale leader**: the biggest extension of a term has `GAP.minUsers` or more users and no update for `GAP.staleDays` (365).
+
+### Alerts
+
+An alert is a term that became GO or WATCH (or went from WATCH to GO), or a new opening, compared with the day before.
+
+- **Feed**: `/feed.xml` (Atom, last 30 days), behind the same password (HTTP Basic).
+- **Slack**: set the secret `SLACK_WEBHOOK_URL` to an incoming webhook.
+- **E-mail**: set `RESEND_API_KEY`, `ALERT_EMAIL_FROM` and `ALERT_EMAIL_TO` (comma-separated); mail goes through [Resend](https://resend.com), which needs a verified sender domain.
+
+The deploy job sends both once a day after the pages are up. Set the variable `SITE_URL` so alerts link back to the site.
+
+### MCP
+
+`POST /mcp` is an MCP server over HTTP with five tools: `list_days`, `get_day`, `get_term`, `get_alerts` and `check_term`. Send the password as `Authorization: Bearer <password>`:
+
+```sh
+claude mcp add --transport http nichedawn https://<your-worker>/mcp --header "Authorization: Bearer <password>"
+```
 
 ## Configuration
 
@@ -207,6 +250,7 @@ Everything tunable lives in [`src/config.ts`](src/config.ts).
 | `USER_AGENT` | how the scan names itself to the store; **change it in a fork** to point at your own repository |
 | `SCAN` | batch sizes, requests in flight, retries, the daily caps (`maxNew`, `maxTerms`, `matchCap`), retention days |
 | `JUDGE` | every verdict threshold (taken, fresh, late, spam, crowded, …) |
+| `GAP`, `CHECK` | thresholds for openings; limits of the instant check |
 | `OFF_LIMITS`, `NEEDS_DEVICE` | categories that are always skipped, or capped at WATCH |
 
 ### Secrets
@@ -218,6 +262,9 @@ Set under repository **Settings → Secrets and variables → Actions** (needed 
 | `DATA_REPO_TOKEN` | fine-grained token with Contents read/write on the data repository only; the scan fails without it |
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Workers Scripts Edit and D1 Edit; without them D1 and deploy are skipped |
 | `VIEW_PASSWORD` | password for the pages (any user name) |
+| `SLACK_WEBHOOK_URL` (optional) | daily alerts to Slack |
+| `RESEND_API_KEY`, `ALERT_EMAIL_FROM`, `ALERT_EMAIL_TO` (optional) | daily alerts by e-mail |
+| `SITE_URL` (variable, optional) | the site's address, used for links in alerts |
 | `DATA_REPO` (variable, optional) | the data repository as `owner/name` (default `daiyanze/nichedawn-data`) |
 
 ## Roadmap
@@ -230,7 +277,8 @@ Set under repository **Settings → Secrets and variables → Actions** (needed 
 - [ ] The scan writes status, 0–100 score and tags itself (replacing the in-browser stand-in)
 - [ ] Keep daily user counts so trends and "more like this" use real history
 - [ ] Theme clustering beyond the product list
-- [ ] Downloadable daily data
+- [x] Instant check, openings, alerts (feed, Slack, e-mail), MCP endpoint and downloadable data
+- [ ] Self-serve e-mail subscriptions (needs a sender domain)
 - [ ] Custom domain, then rename the Worker, D1 and data repository to Nichedawn
 - [ ] Public site without the password
 

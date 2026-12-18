@@ -17,6 +17,11 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       VIEW_PASSWORD: ${{ secrets.VIEW_PASSWORD }}
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      ALERT_EMAIL_FROM: ${{ secrets.ALERT_EMAIL_FROM }}
+      ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
+      SITE_URL: ${{ vars.SITE_URL }}
     steps:
       - name: Skip when Cloudflare secrets are missing
         id: gate
@@ -60,3 +65,7 @@ jobs:
       - name: Set the page password
         if: steps.gate.outputs.go == 'true' && env.VIEW_PASSWORD != ''
         run: printf '%s' "$VIEW_PASSWORD" | bunx wrangler secret put VIEW_PASSWORD
+      - name: Send the day's alerts
+        # once a day, after the pages are up (not on a push); does nothing without a Slack or e-mail secret
+        if: steps.gate.outputs.go == 'true' && env.DATA_REPO_TOKEN != '' && github.event_name != 'push' && (env.SLACK_WEBHOOK_URL != '' || env.RESEND_API_KEY != '')
+        run: bun run notify data --day "$(TZ=Asia/Tokyo date +%F)"

@@ -39,6 +39,12 @@ export const JUDGE = {
   minSignalUsers: 300,
 };
 
+/** Openings (see gaps.ts): the biggest extension of a term must have this many users, and "stale" is this long without an update. */
+export const GAP = { minUsers: 1000, staleDays: 365 };
+
+/** The instant check (see live.ts). */
+export const CHECK = { maxWords: 6, maxChars: 60, connections: 6, cacheSeconds: 86400, rows: 12 };
+
 export const OFF_LIMITS = ["download", "downloader", "drm", "audible", "vpn", "proxy", "adblock", "ad block", "crack",
   "cheat", "bot for", "scraper", "export followers", "bulk unfollow", "auto like", "auto follow"];
 export const NEEDS_DEVICE = ["printer", "3d print", "makerworld", "bambu", "snapmaker", "anycubic", "creality", "flashforge",
