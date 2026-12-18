@@ -1,3 +1,5 @@
+import type { Status } from "./score";
+
 /** One extension as read from a store page. `created` is in seconds since the epoch. */
 export interface Item {
   id: string;
@@ -56,6 +58,15 @@ export interface Verdict {
   best_follower_pace: number;
   max_users_relevant: number;
   n_10k_plus: number;
+  /** the public reading (see score.ts): worked out for every term, whatever the verdict */
+  status: Status;
+  /** 0–100 early score = s_early + s_growth + s_followers (before rounding) */
+  early: number;
+  s_early: number;
+  s_growth: number;
+  s_followers: number;
+  /** tags joined with "|" */
+  tags: string;
 }
 
 /** A candidate term found by the detection step. */

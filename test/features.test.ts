@@ -52,7 +52,7 @@ describe("openings", () => {
 
 describe("alerts", () => {
   const v = (term: string, verdict: Verdict["verdict"], score = 50): Verdict => ({ verdict, score, term, reasons: `why ${term}`, wave_days: 1, newest_days: 0,
-    entrants: 2, leader: "", leader_pace: 0, best_follower_pace: 0, max_users_relevant: 0, n_10k_plus: 0 });
+    entrants: 2, leader: "", leader_pace: 0, best_follower_pace: 0, max_users_relevant: 0, n_10k_plus: 0, status: "New", early: 50, s_early: 30, s_growth: 0, s_followers: 20, tags: "" });
   const day = (d: string, verdicts: Verdict[], gaps: DayData["gaps"] = []): DayData => ({ day: d, meta: { ...base, checked: 0, go: 0, watch: 0, skip: 0, top: "" }, cats: [], verdicts, entrants: {}, gaps });
   const gap = { kind: "delisted" as const, term: "x <tool>", id: id("d"), name: "X & Tool", users: 4000, days: null };
   const d1 = day("2026-12-18", [v("a", "WATCH"), v("b", "GO"), v("c", "SKIP")]);
@@ -192,7 +192,7 @@ describe("publishers", () => {
 
 describe("weekly", () => {
   const { weekly } = require("../src/weekly") as typeof import("../src/weekly");
-  const v = (term: string, verdict: Verdict["verdict"], score: number): Verdict => ({ verdict, score, term, reasons: "why", wave_days: 1, newest_days: 0, entrants: 1, leader: "", leader_pace: 0, best_follower_pace: 0, max_users_relevant: 0, n_10k_plus: 0 });
+  const v = (term: string, verdict: Verdict["verdict"], score: number): Verdict => ({ verdict, score, term, reasons: "why", wave_days: 1, newest_days: 0, entrants: 1, leader: "", leader_pace: 0, best_follower_pace: 0, max_users_relevant: 0, n_10k_plus: 0, status: "New", early: 50, s_early: 30, s_growth: 0, s_followers: 20, tags: "" });
   const day = (d: string, verdicts: Verdict[], n: number): DayData => ({ day: d, meta: { ...base, new: n, gone: 2, checked: 0, go: 0, watch: 0, skip: 0, top: "" }, cats: [], verdicts, entrants: {}, gaps: [] });
   test("the last seven days, one line per term, leaders that grew", () => {
     const days = [day("2026-12-10", [v("old", "GO", 90)], 500), day("2026-12-18", [v("a", "WATCH", 40)], 100), day("2026-12-19", [v("a", "GO", 70), v("b", "WATCH", 35)], 200)];

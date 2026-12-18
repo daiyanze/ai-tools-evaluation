@@ -13,7 +13,7 @@ SKIP,0,claude tabs,no relevant entrants,,,0,,0,0,0,0
 `;
 
 const term = (o: Partial<Term>): Term => ({
-  term: "x", status: "New", score: 50, age: 3, pace: 20, followerPace: 0, entrants: 2, leader: "", leaderUsers: 0, big: 0, verdict: "SKIP", reasons: "", theme: "Other", ...o,
+  term: "x", status: "New", score: 50, age: 3, pace: 20, followerPace: 0, entrants: 2, leader: "", leaderUsers: 0, big: 0, verdict: "SKIP", reasons: "", theme: "Other", tags: [], ...o,
 });
 
 describe("judged.csv", () => {

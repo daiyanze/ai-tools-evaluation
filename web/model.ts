@@ -1,16 +1,12 @@
 /**
  * What the Terms page works on: one row per checked term, with a status, a 0–100 early score and a theme.
- * Everything here is derived in the browser from the day's judged.csv, as a stand-in until the scan
- * writes these fields itself. No DOM in this file, so the rules can be tested.
+ * Status, score and tags come from the scan (src/score.ts) through the day's judged.csv; the theme is worked out here. No DOM in this file, so the rules can be tested.
  */
 import { HOSTS, JUDGE as J } from "../src/config";
+import { earlyScore, statusOf, STATUSES, type Status } from "../src/score";
 import { daysLeft as clock } from "../src/record";
 
-export const STATUSES = ["New", "Heating", "Crowded", "Taken", "Suspected spam", "Dormant"] as const;
-export type Status = (typeof STATUSES)[number];
-
-/** A term counts as New while its first entrant is at most this many days old. */
-export const NEW_DAYS = 7;
+export { STATUSES, NEW_DAYS, earlyScore, statusOf, type Status } from "../src/score";
 
 export interface Term {
   term: string;
@@ -29,6 +25,8 @@ export interface Term {
   verdict: string;
   reasons: string;
   theme: string;
+  /** facts about the term from the scan (see src/score.ts tagsOf); empty for days scanned before it wrote them */
+  tags: string[];
   /** set by markMoves: what changed since the previous scan */
   moved?: string;
 }
@@ -61,28 +59,6 @@ const num = (s: string | undefined) => {
   return Number.isFinite(v) ? v : 0;
 };
 
-/**
- * The same three parts as the scan's score (how early, leader growth, followers growing), but worked out
- * for every term: the scan gives 0 to anything it skips, which leaves nothing to sort or filter by.
- */
-export function earlyScore(age: number, pace: number, followerPace: number, entrants: number): number {
-  if (entrants <= 0) return 0;
-  const early = (40 * Math.max(0, J.lateDays - age)) / J.lateDays;
-  const growth = 40 * Math.min(pace / J.leaderPace, 1);
-  const followers = entrants === 1 || followerPace >= J.followerPace ? 20 : 0;
-  return Math.round(early + growth + followers);
-}
-
-export function statusOf(v: { big: number; reasons: string; entrants: number; age: number; pace: number }): Status {
-  if (v.big > 0) return "Taken";
-  if (v.reasons.startsWith("spam pattern")) return "Suspected spam";
-  if (v.entrants <= 0 || v.reasons.startsWith("noise")) return "Dormant";
-  if (v.reasons.startsWith("crowded") || v.entrants >= J.crowdedEntrants) return "Crowded";
-  if (v.age <= NEW_DAYS) return "New";
-  if (v.pace >= J.followerPace) return "Heating";
-  return "Dormant";
-}
-
 const HOSTS_LONGEST_FIRST = [...HOSTS].sort((a, b) => b.length - a.length);
 
 /** The product a term is about (the longest known product name in it), or "Other". */
@@ -105,8 +81,10 @@ export function termsFromCsv(text: string): Term[] {
     return {
       term: col(r, "term"), verdict: col(r, "verdict"), reasons, age, pace, followerPace, entrants, big,
       leader: m ? m[1] : leader, leaderUsers: m ? num(m[2]) : num(col(r, "max_users_relevant")),
-      score: earlyScore(age, pace, followerPace, entrants),
-      status: statusOf({ big, reasons, entrants, age, pace }),
+      // the scan writes status, early and tags since 2026-12-19; older days are worked out here by the same rules
+      score: col(r, "early") !== "" ? num(col(r, "early")) : earlyScore(age, pace, followerPace, entrants),
+      status: (STATUSES as readonly string[]).includes(col(r, "status")) ? (col(r, "status") as Status) : statusOf({ big, reasons, entrants, age, pace }),
+      tags: col(r, "tags") ? col(r, "tags").split("|") : [],
       theme: themeOf(col(r, "term")),
     };
   });

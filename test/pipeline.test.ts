@@ -64,3 +64,19 @@ describe("evidence", () => {
     expect(await loadExtra(store, "2026-12-17")).toEqual({});
   });
 });
+
+describe("user counts in D1", () => {
+  test("a row is kept only when the count changed", async () => {
+    const { Database } = await import("bun:sqlite");
+    const { SCHEMA, usersSql } = await import("../scripts/d1");
+    const db = new Database(":memory:");
+    db.exec(SCHEMA);
+    const a = "a".repeat(32), b = "b".repeat(32);
+    db.exec(usersSql("2026-12-19", new Map([[a, 10], [b, 5]])).join("\n"));
+    db.exec(usersSql("2026-12-20", new Map([[a, 10], [b, 7]])).join("\n"));
+    db.exec(usersSql("2026-12-21", new Map([[a, 12], [b, 7]])).join("\n"));
+    const rows = db.query("SELECT id, day, users FROM users ORDER BY id, day").all() as { id: string; day: string; users: number }[];
+    expect(rows.map((r) => `${r.id[0]} ${r.day} ${r.users}`)).toEqual(["a 2026-12-19 10", "a 2026-12-21 12", "b 2026-12-19 5", "b 2026-12-20 7"]);
+    expect(db.query("SELECT count(*) AS n FROM users_in").get()).toEqual({ n: 0 });
+  });
+});
