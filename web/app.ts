@@ -5,6 +5,7 @@
  * hands out files. Charts are inline SVG; every value is also in a table, so nothing depends on hovering.
  */
 import type { DayData, DayMeta, TermIndex } from "../src/types";
+import { homePage } from "./home";
 import { pager } from "./pager";
 import { termPage, winsPage } from "./brief";
 import { checkPage, exportPage, gapsBlock } from "./extras";
@@ -159,11 +160,11 @@ function wave(rows: { name: string; users: number; age: number }[]) {
 async function overview() {
   const days = await load<Days>("/data/index/days.json");
   const ds = Object.keys(days).sort();
-  if (!ds.length) return void (app.innerHTML = "<h1>Overview</h1><p class='meta'>No finished scan yet.</p>");
+  if (!ds.length) return void (app.innerHTML = "<h1>Scan log</h1><p class='meta'>No finished scan yet.</p>");
   const latest = ds[ds.length - 1], m = days[latest];
   const sum = (k: "go" | "watch") => ds.reduce((a, d) => a + (days[d][k] || 0), 0);
-  title();
-  app.innerHTML = `<h1>Overview</h1>
+  title("Scan log");
+  app.innerHTML = `<h1>Scan log</h1>
 <p class="sub">Daily scan of the Chrome Web Store. Latest run: <a href="/day/${latest}">${latest}</a>.</p>
 ${tiles([["", fmt(m.new), `new extensions on ${latest}`], ["", ds.length, "days scanned"], ["go", sum("go"), "GO terms, all days"], ["watch", sum("watch"), "WATCH terms, all days"]])}
 <div class="fbar"><label for="day">Open a day</label><select id="day">${[...ds].reverse().map((d) => `<option>${d}</option>`).join("")}</select>
@@ -372,7 +373,9 @@ async function trends() {
 async function route() {
   tip.style.display = "none";
   const p = location.pathname;
-  document.querySelectorAll(".nav a").forEach((a) => a.toggleAttribute("aria-current", (a as HTMLAnchorElement).pathname === (p.startsWith("/day/") ? "/" : p)));
+  document.querySelectorAll(".nav a").forEach((a) => a.toggleAttribute("aria-current", (a as HTMLAnchorElement).pathname === (p.startsWith("/day/") ? "/stats" : p === "/term" ? "/terms" : p === "/dev" ? "/devs" : p)));
+  const more = document.querySelector<HTMLDetailsElement>(".nav details");
+  if (more) { more.open = false; more.classList.toggle("cur", !!more.querySelector("a[aria-current]")); }
   try {
     const m = p.match(/^\/day\/(\d{4}-\d{2}-\d{2})$/);
     if (m) await dayPage(m[1]);
@@ -385,7 +388,8 @@ async function route() {
     else if (p === "/week") await weekPage({ app, esc, fmt, bindTips, loadJson: load });
     else if (p === "/check") await checkPage({ app, esc, fmt, bindTips, loadJson: load });
     else if (p === "/export") await exportPage({ app, esc, fmt, bindTips, loadJson: load });
-    else await overview();
+    else if (p === "/stats") await overview();
+    else await homePage({ app, esc, fmt, bindTips, loadJson: load });
   } catch (e) {
     app.innerHTML = `<p class="err">Could not load the data: ${esc(e)}</p>`;
   }
@@ -400,7 +404,7 @@ function go(href: string) {
 document.addEventListener("click", (e) => {
   const a = (e.target as Element).closest("a");
   if (!a || a.origin !== location.origin || a.target || e.metaKey || e.ctrlKey || e.shiftKey) return;
-  if (!/^\/($|day\/|trends|terms?|check|export|wins|devs?|week)/.test(a.pathname)) return;
+  if (!/^\/($|day\/|trends|terms?|check|export|wins|devs?|week|stats)/.test(a.pathname)) return;
   e.preventDefault();
   go(a.pathname + a.search);
 });
@@ -421,6 +425,16 @@ document.addEventListener("click", (e) => {
   });
   label();
 }
+
+// The "More" menu closes on a click outside it and on Escape.
+document.addEventListener("click", (e) => {
+  const more = document.querySelector<HTMLDetailsElement>(".nav details");
+  if (more?.open && !more.contains(e.target as Node)) more.open = false;
+});
+document.addEventListener("keydown", (e) => {
+  const more = document.querySelector<HTMLDetailsElement>(".nav details");
+  if (e.key === "Escape" && more?.open) { more.open = false; more.querySelector("summary")?.focus(); }
+});
 
 addEventListener("popstate", route);
 route();

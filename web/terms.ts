@@ -5,7 +5,7 @@
  */
 import type { DayMeta } from "../src/types";
 import {
-  apply, applyBase, brushText, fromQuery, inBrush, markMoves, mostSimilar, noFilters, STATUSES, SWEET_SPOT, termsFromCsv, toQuery,
+  apply, applyBase, brushText, plain, fromQuery, inBrush, markMoves, mostSimilar, noFilters, STATUSES, SWEET_SPOT, termsFromCsv, toQuery,
   type Brush, type Filters, type Status, type Term,
 } from "./model";
 import { pager } from "./pager";
@@ -66,7 +66,7 @@ export async function termsPage(c: Ctx) {
 <div class="seg tabs" role="group" aria-label="View">${VIEWS.map(([k, n]) => `<button type="button" data-view="${k}">${n}</button>`).join("")}</div>
 <p class="sub hint" id="hint"></p>
 <div class="fbar rows">
-<div class="frow"><span class="lab">Status</span><span class="fgroup">${STATUSES.map((s) => `<button type="button" class="pill st ${cls(s)}" data-status="${s}"><i></i>${s}<b></b></button>`).join("")}</span>
+<div class="frow"><span class="lab">Status</span><span class="fgroup">${STATUSES.map((s) => `<button type="button" class="pill st ${cls(s)}" data-status="${s}" title="${LANE_RULE[s]}"><i></i>${s}<b></b></button>`).join("")}</span>
 <input type="search" id="tq" class="right" placeholder="Search terms" aria-label="Search terms"></div>
 <div class="frow"><span class="lab">Score</span><span class="fgroup">${[0, 20, 40, 60].map((m) => `<button type="button" class="pill" data-min="${m}">${m ? "≥ " + m : "Any"}</button>`).join("")}</span>
 <span class="lab" id="tthl">Theme</span><select id="ttheme" aria-labelledby="tthl"><option value="">Any</option>${themeNames.map((n) => `<option>${esc(n)}</option>`).join("")}</select>
@@ -79,7 +79,7 @@ export async function termsPage(c: Ctx) {
   ($("tq") as HTMLInputElement).value = f.q;
 
   const termLink = (t: Term) => `<a href="/term?t=${encodeURIComponent(t.term)}">${esc(t.term)}</a>`;
-  const chip = (s: Status) => `<span class="chipst ${cls(s)}"><i></i>${s}</span>`;
+  const chip = (s: Status) => `<span class="chipst ${cls(s)}" title="${LANE_RULE[s]}"><i></i>${s}</span>`;
   const meter = (v: number) => `<span class="meter"><i style="width:${v}%"></i></span>`;
 
   // ------------------------------------------------------------ views
@@ -91,7 +91,7 @@ export async function termsPage(c: Ctx) {
     body.innerHTML = `<div class="card scroll"><table class="terms"><thead><tr>${cols.map(([k, n, numeric]) =>
       `<th class="sort${numeric ? " n" : ""}" data-k="${k}" aria-sort="${sortKey === k ? (dir > 0 ? "ascending" : "descending") : "none"}">${n}</th>`).join("")}</tr></thead><tbody id="ttb"></tbody></table><div id="ttp"></div>
 ${sorted.length ? "" : "<p class='meta'>No term passes these filters.</p>"}</div>`;
-    pager($("ttb"), $("ttp")).set(sorted.map((t) => `<tr><td><div class="tname">${termLink(t)}${t.moved ? `<span class="moved">${esc(t.moved)}</span>` : ""}</div><div class="meta small">${esc(t.leader || t.reasons)}</div></td>
+    pager($("ttb"), $("ttp")).set(sorted.map((t) => `<tr><td><div class="tname">${termLink(t)}${t.moved ? `<span class="moved">${esc(t.moved)}</span>` : ""}</div><div class="meta small" title="${esc(plain(t).now)}${t.leader ? ` Biggest: ${esc(t.leader)}.` : ""}">${esc(plain(t).window)}</div></td>
 <td>${chip(t.status)}</td><td class="n">${meter(t.score)}<b class="mono">${t.score}</b></td><td class="n mono">${t.entrants ? t.age + " d" : "–"}</td><td class="n mono">${t.entrants}</td>
 <td class="n mono">${fmt(t.leaderUsers)}</td><td class="n mono up">${t.pace ? "+" + fmt(t.pace) : "–"}</td></tr>`));
     body.querySelectorAll<HTMLElement>("th.sort").forEach((th) => (th.onclick = () => {

@@ -3,6 +3,7 @@
  * and the Wins page (/wins): extensions built from terms found here, with their users over time.
  */
 import { prototypePrompt, type Brief } from "../src/brief";
+import { JUDGE as J } from "../src/config";
 import type { CheckResult } from "../src/live";
 import type { TermIndex, Win } from "../src/types";
 import type { Ctx } from "./terms";
@@ -22,7 +23,8 @@ export function briefHtml(b: Brief, { esc, fmt }: H): string {
   return `<div class="card term"><h3><span class="chipst v-${b.verdict.toLowerCase()}"><i></i>${b.verdict}</span>${esc(b.term)}
 <span class="meta">score ${b.score} · <a href="https://chromewebstore.google.com/search/${q(b.term)}">store search</a> · <a href="/trends?t=${q(b.term)}">trend</a></span></h3>
 <p class="why">${esc(b.reasons)}</p>
-<p><button type="button" class="copyp">Copy prototype prompt</button> <span class="meta copied" aria-live="polite">Paste it into Claude Code, Cursor or another coding agent.</span></p></div>
+${b.days_left !== null ? `<div class="window${b.days_left ? "" : " shut"}"><div class="wbar" role="img" aria-label="${b.days_left} of ${J.lateDays} days left"><i style="width:${(100 * b.days_left) / J.lateDays}%"></i></div><p><b>${b.days_left ? `About ${b.days_left} day(s) left to be early.` : "Past the early window: later copies of a term usually stay small."}</b></p></div>` : ""}
+<p><button type="button" class="primary copyp">Copy prototype prompt</button> <span class="meta copied" aria-live="polite">Paste it into Claude Code, Cursor or another coding agent.</span></p></div>
 <div class="grid2"><div><h2>Timing</h2><div class="card"><p>${esc(when)}</p>
 ${b.host ? `<p class="meta">About <b>${esc(b.host)}</b>${b.category ? ` · category ${esc(b.category)}` : ""}</p>` : b.category ? `<p class="meta">Category ${esc(b.category)}</p>` : ""}</div></div>
 <div><h2>What is left open</h2><div class="card">${b.weak.length ? list(b.weak) : "<p class='meta'>Nothing obvious in the store data.</p>"}
@@ -50,24 +52,48 @@ export function bindBrief(root: ParentNode, b: Brief) {
   };
 }
 
+/**
+ * Copy text that is still being fetched. The clipboard is claimed at once, inside the click, and filled
+ * when the text arrives: browsers (Safari above all) refuse a copy that starts after the click has passed.
+ */
+export async function copyWhenReady(text: Promise<string>): Promise<void> {
+  if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+    try {
+      return await navigator.clipboard.write([new ClipboardItem({ "text/plain": text.then((t) => new Blob([t], { type: "text/plain" })) })]);
+    } catch { /* a browser that takes no promise here: try the plain way below */ }
+  }
+  await navigator.clipboard.writeText(await text);
+}
+
+/**
+ * The brief of a term: from the latest scan that checked it, else read from the store now (which can
+ * take up to a minute). `day` is set in the first case, `live` in the second.
+ */
+export async function loadBrief(term: string, loadJson: Ctx["loadJson"]): Promise<{ brief: Brief; day?: string; live?: CheckResult } | { error: string }> {
+  const day = Object.keys((await loadJson<TermIndex>("/data/index/terms.json"))[term] ?? {}).sort().pop();
+  if (day) {
+    const b = (await loadJson<Record<string, Brief>>(`/data/runs/${day}/briefs.json`).catch(() => ({} as Record<string, Brief>)))[term];
+    if (b) return { brief: b, day };
+  }
+  try {
+    const r = (await (await fetch(`/api/check?term=${q(term)}`)).json()) as CheckResult & { error?: string };
+    return r.error ? { error: r.error } : { brief: r.brief, live: r };
+  } catch (e) {
+    return { error: String(e) };
+  }
+}
+
 /** /term?t=: the brief from the latest scan that checked the term; when no scan did, from the instant check. */
 export async function termPage({ app, esc, fmt, loadJson }: Ctx) {
   const term = (new URLSearchParams(location.search).get("t") ?? "").trim().toLowerCase();
   document.title = `${term || "Term"} · Nichedawn`;
   if (!term) return void (app.innerHTML = `<h1>Term</h1><p class="meta">No term given. <a href="/check">Check a term</a>.</p>`);
-  const day = Object.keys((await loadJson<TermIndex>("/data/index/terms.json"))[term] ?? {}).sort().pop();
-  let b: Brief | undefined, from = "";
-  if (day) {
-    b = (await loadJson<Record<string, Brief>>(`/data/runs/${day}/briefs.json`).catch(() => ({} as Record<string, Brief>)))[term];
-    from = `From the scan of <a href="/day/${day}">${day}</a>.`;
-  }
-  if (!b) {
-    app.innerHTML = `<h1>${esc(term)}</h1><p class="loading">Reading the store…</p>`;
-    const r = (await (await fetch(`/api/check?term=${q(term)}`)).json()) as CheckResult & { error?: string };
-    if (r.error) return void (app.innerHTML = `<h1>${esc(term)}</h1><p class="err">${esc(r.error)}</p>`);
-    b = r.brief;
-    from = `The daily scan has not written a brief for this term; this one was read from the store now${r.partial ? ` and counts ${fmt(r.counted)} of ${fmt(r.matched)} matching extensions` : ""}.`;
-  }
+  app.innerHTML = `<h1>${esc(term)}</h1><p class="loading">Reading the store…</p>`;
+  const got = await loadBrief(term, loadJson);
+  if ("error" in got) return void (app.innerHTML = `<h1>${esc(term)}</h1><p class="err">${esc(got.error)}</p>`);
+  const b = got.brief, r = got.live;
+  const from = got.day ? `From the scan of <a href="/day/${got.day}">${got.day}</a>.`
+    : `The daily scan has not written a brief for this term; this one was read from the store now${r?.partial ? ` and counts ${fmt(r.counted)} of ${fmt(r.matched)} matching extensions` : ""}.`;
   app.innerHTML = `<h1>${esc(term)}</h1><p class="sub">What the store shows about this term, on one page. ${from}</p>${briefHtml(b, { esc, fmt })}`;
   bindBrief(app, b);
 }

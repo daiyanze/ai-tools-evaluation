@@ -43,7 +43,8 @@ A weekly look sees a wave too late. Nichedawn looks every morning and tells you 
   - **Lanes**: terms grouped by lifecycle status, with today's moves marked.
   - **Theme map**: terms grouped by the product they ride on (ChatGPT, Claude, Gemini, …).
   - **More like this**: pick a term and find others that look the same at the same age.
-- **Overview, day pages and keyword trends**: new extensions per day, by category, and every checked term day by day for up to 90 days.
+- **A home page that says what to build today.** The three best openings of the latest scans, each in plain words (what is there, how many days are left), with one button that copies the prototype prompt.
+- **Scan log, day pages and keyword trends**: new extensions per day, by category, and every checked term day by day for up to 90 days.
 - **Instant check** at `/check`. Type any term and get the scan's verdict for it now: the extensions with the term in their name, how new they are and how fast they grow.
 - **Term brief** at `/term?t=<term>`. One page per term: timing, who is there, what they leave open, the words rivals use, all read off the store data.
 - **Prototype prompt.** One button on every brief copies a prompt for a coding agent (Claude Code, Cursor, …) with the term, the rivals and the limits that keep a new extension reviewable.
@@ -63,7 +64,7 @@ A weekly look sees a wave too late. Nichedawn looks every morning and tells you 
 <br>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark.png">
-  <img src="docs/screenshots/overview-light.png" width="860" alt="The overview page: headline numbers, new extensions per day and the list of scanned days">
+  <img src="docs/screenshots/overview-light.png" width="860" alt="The home page: the three terms most worth building today, each in plain words with a button that copies a prototype prompt">
 </picture>
 </details>
 
@@ -184,7 +185,8 @@ CI ([`ci.yml`](.github/workflows/ci.yml)) runs the typecheck, the tests and the 
 │   ├── config.ts         watch terms, User-Agent and every threshold
 │   └── index.ts          Worker: password check, then pages, /data/, /api/check, /feed.xml and /mcp
 ├── web/                  the site (bundled by Bun, no framework)
-│   ├── app.ts            router, overview, day and trends pages
+│   ├── app.ts            router, scan log (/stats), day and trends pages
+│   ├── home.ts           home page: today's three picks
 │   ├── terms.ts          Terms explorer and its five views
 │   ├── extras.ts         instant check, alerts-and-data page, openings block
 │   ├── brief.ts          term brief page, Wins page
