@@ -57,7 +57,8 @@ export async function termsPage(c: Ctx) {
   let ref = params.get("ref") ?? "";
   let sortKey: keyof Term = "score", dir = -1;
 
-  app.innerHTML = `<div class="thead"><div><h1>Terms</h1><p class="sub" id="hint"></p></div>
+  document.title = "Terms · Nichedawn";
+  app.innerHTML = `<div class="phead"><div><h1>Terms</h1><p class="sub" id="hint"></p></div>
 <div class="seg" role="group" aria-label="View">${VIEWS.map(([k, n]) => `<button type="button" data-view="${k}">${n}</button>`).join("")}</div></div>
 <div class="fbar">
 <span class="lab">Status</span>${STATUSES.map((s) => `<button type="button" class="pill st ${cls(s)}" data-status="${s}"><i></i>${s}<b></b></button>`).join("")}
@@ -123,7 +124,7 @@ ${sorted.length > 300 ? `<p class="meta">Showing the first 300 of ${sorted.lengt
     });
     s += "</svg>";
     body.innerHTML = `<div class="split"><div class="grow"><div class="card">${s}</div>
-<div class="controls"><button type="button" id="sweet" class="primary">Sweet spot</button><button type="button" id="unbrush">Clear selection</button>
+<div class="fbar"><button type="button" id="sweet" class="primary">Sweet spot</button><button type="button" id="unbrush">Clear selection</button>
 <span class="meta">Dot size = number of entrants. ${f.brush ? "Selected: " + esc(brushText(f.brush)) + "." : "Drag on the chart to select terms; the selection also applies to the other views."}</span></div></div>
 <div class="card side"><div class="sidehead"><span class="lab">${f.brush ? "In your selection" : "All matching terms"}</span><b class="mono">${rows.length}</b></div>
 ${rows.slice(0, 12).map((t) => `<div class="srow"><div><div class="tname">${termLink(t)}</div><div class="meta small">${chip(t.status)} ${t.entrants ? `${t.age} d · +${fmt(t.pace)}/day` : "no entrants"}</div></div><b class="mono">${t.score}</b></div>`).join("")}
@@ -178,7 +179,7 @@ ${[...ts].sort((a, b) => b.pace - a.pace || b.score - a.score).slice(0, 14).map(
         return `<a class="tile2 sh${shade(t.score)}" style="flex:${g} 1 ${70 + g * 16}px" href="/trends?t=${encodeURIComponent(t.term)}" data-v="${esc(t.term)}" data-l="${t.status} · score ${t.score} · +${fmt(t.pace)}/day"><span>${esc(t.term)}</span><b class="mono">${t.score}</b></a>`; }).join("")}
 ${ts.length > 14 ? `<span class="meta small">+${ts.length - 14} more</span>` : ""}</div></section>`;
     }).join("") || "<p class='meta'>No term passes these filters.</p>"}</div>
-<div class="legend2"><span class="lab">Score</span>${[0, 1, 2, 3, 4].map((i) => `<span><i class="sh${i}"></i>${i * 20}${i === 4 ? "+" : ""}</span>`).join("")}
+<div class="legend"><span class="lab">Score</span>${[0, 1, 2, 3, 4].map((i) => `<span><i class="sq sh${i}"></i>${i * 20}${i === 4 ? "+" : ""}</span>`).join("")}
 <span class="meta small right">Click a theme name to see only that theme. Themes are well-known product names found in the terms.</span></div>`;
     c.bindTips(body);
     body.querySelectorAll<HTMLElement>("[data-theme]").forEach((b) => (b.onclick = () => { f.theme = f.theme === b.dataset.theme ? "" : b.dataset.theme!; draw(); }));
@@ -190,7 +191,7 @@ ${ts.length > 14 ? `<span class="meta small">+${ts.length - 14} more</span>` : "
     if (!r) return void (body.innerHTML = "<div class='card'><p class='meta'>No term with entrants in this scan.</p></div>");
     ref = r.term;
     const list = mostSimilar(rows, r);
-    body.innerHTML = `<div class="card refbar"><label for="tref">Find terms that look like</label><select id="tref">${pool.slice(0, 200).map((t) => `<option${t.term === r.term ? " selected" : ""}>${esc(t.term)}</option>`).join("")}</select>
+    body.innerHTML = `<div class="fbar"><label for="tref">Find terms that look like</label><select id="tref">${pool.slice(0, 200).map((t) => `<option${t.term === r.term ? " selected" : ""}>${esc(t.term)}</option>`).join("")}</select>
 <span class="meta mono right">${r.age} d · ${r.entrants} entrant(s) · +${fmt(r.pace)}/day · score ${r.score}</span></div>
 <div class="card scroll"><table class="terms"><thead><tr><th>term</th><th>match</th><th class="n">first entrant</th><th class="n">entrants</th><th class="n">per day</th><th class="n">score</th></tr></thead><tbody>
 ${list.map((t) => `<tr><td><div class="tname">${termLink(t)}</div><div class="meta small">${chip(t.status)}</div></td><td><span class="meter wide dark"><i style="width:${t.match}%"></i></span><b class="mono">${t.match}%</b></td>
