@@ -17,7 +17,7 @@ export function briefHtml(b: Brief, { esc, fmt }: H): string {
   const when = b.entrants
     ? `The first new extension with this term launched ${fmt(b.wave_days)} day(s) ago; ${fmt(b.entrants)} have launched in the last 120 days. ${b.days_left ? `By the scan's rules about ${b.days_left} day(s) are left before it counts as late.` : "By the scan's rules it is already late."}`
     : "No new extension has this term in its name: either nobody has moved yet, or there is no wave.";
-  const rows = b.rivals.map((r, i) => `<tr><td>${i ? "" : "<b>"}<a href="${storePage(r.id)}">${esc(r.name)}</a>${i ? "" : "</b>"}${r.publisher ? `<br><span class="meta">${esc(r.publisher)}</span>` : ""}</td>
+  const rows = b.rivals.map((r, i) => `<tr><td>${i ? "" : "<b>"}<a href="${storePage(r.id)}">${esc(r.name)}</a>${i ? "" : "</b>"}${r.publisher_id ? `<br><a class="meta" href="/dev?id=${q(r.publisher_id)}">${esc(r.publisher || "publisher")}</a>` : ""}</td>
 <td class="n">${fmt(r.users)}</td><td class="n">${r.age ?? ""}</td><td class="n">${r.rating !== null && (r.ratings ?? 0) > 0 ? `${r.rating.toFixed(1)} (${fmt(r.ratings)})` : ""}</td><td class="n">${r.updated_days ?? ""}</td></tr>`);
   return `<div class="card term"><h3><span class="chipst v-${b.verdict.toLowerCase()}"><i></i>${b.verdict}</span>${esc(b.term)}
 <span class="meta">score ${b.score} · <a href="https://chromewebstore.google.com/search/${q(b.term)}">store search</a> · <a href="/trends?t=${q(b.term)}">trend</a></span></h3>

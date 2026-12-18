@@ -110,6 +110,8 @@ function tools(env: Env, origin: string, ctx?: ExecutionContext): Tool[] {
         const brief = (day && (await json<Record<string, Brief>>(env, origin, `/data/runs/${day}/briefs.json`, {}))[t]) || (await check(t, env, origin, ctx)).brief;
         return { day: day ?? null, brief, prompt: prototypePrompt(brief) };
       } },
+    { name: "get_week", description: "The last 7 days in one answer: terms that became GO or WATCH, the terms whose leader gained most users, and the openings.",
+      inputSchema: { type: "object", properties: {} }, run: () => json<unknown>(env, origin, "/data/weekly.json", null) },
     { name: "get_alerts", description: "What changed in the last 30 days: terms that became GO or WATCH, and new openings.",
       inputSchema: { type: "object", properties: {} }, run: () => json<Alert[]>(env, origin, "/data/feed.json", []) },
     { name: "check_term", description: "Judge any term now with the scan's rules: verdict, score, reasons and the biggest extensions that have the term in their name.",

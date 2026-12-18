@@ -8,7 +8,9 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { feedAlerts } from "../src/alerts";
 import { csv } from "../src/csv";
+import { devIndex } from "../src/devs";
 import { nameShards } from "../src/names";
+import { weekly } from "../src/weekly";
 import { parseSnapshot } from "../src/pipeline";
 import type { CatalogItem, DayData, TermIndex } from "../src/types";
 
@@ -40,7 +42,11 @@ if (existsSync(join(data, "index"))) {
   await Bun.write("public/data/export/terms.csv", csv([["term", "day", "entrants", "entrant_users", "leader_users", "n_10k_plus", "verdict", "score"], ...rows] as unknown as string[][]));
   const snapDay = existsSync(join(data, "snap/LATEST")) ? (await Bun.file(join(data, "snap/LATEST")).text()).trim() : "";
   const snap = snapDay && existsSync(join(data, `snap/${snapDay}.txt`)) ? parseSnapshot(await Bun.file(join(data, `snap/${snapDay}.txt`)).text()) : new Map<string, string>();
-  const shards = nameShards(snap, new Map(Object.entries(await read<Record<string, CatalogItem>>("catalog/items.json", {}))));
+  const catalog = new Map(Object.entries(await read<Record<string, CatalogItem>>("catalog/items.json", {})));
+  const termIndex = await read<TermIndex>("index/terms.json", {});
+  await Bun.write("public/data/weekly.json", JSON.stringify(weekly(dayData, termIndex)));
+  await Bun.write("public/data/devs.json", JSON.stringify(devIndex(catalog.values(), Date.now() / 1000)));
+  const shards = nameShards(snap, catalog);
   for (const [k, text] of shards.entries()) await Bun.write(`public/data/names/${k}.txt`, text);
   await Bun.write("public/data/names/index.json", JSON.stringify({ day: snapDay, shards: snap.size ? shards.length : 0 }));
   console.log(`names: ${snap.size} from the snapshot of ${snapDay || "n/a"}; export: ${rows.length} term-days`);
@@ -50,6 +56,8 @@ if (existsSync(join(data, "index"))) {
   await Bun.write("public/data/index/days.json", "{}");
   await Bun.write("public/data/index/terms.json", "{}");
   await Bun.write("public/data/feed.json", "[]");
+  await Bun.write("public/data/weekly.json", "null");
+  await Bun.write("public/data/devs.json", "[]");
   await Bun.write("public/data/names/index.json", JSON.stringify({ day: "", shards: 0 }));
   console.log(`data: none found in ${data}`);
 }

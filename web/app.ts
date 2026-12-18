@@ -1,6 +1,6 @@
 /**
  * The result site: overview (/), one day (/day/<day>), the terms explorer (/terms, in terms.ts), keyword trends (/trends),
- * the instant check (/check) and alerts-and-data page (/export) in extras.ts, and the term brief (/term) and Wins (/wins) in brief.ts.
+ * the instant check (/check) and alerts-and-data page (/export) in extras.ts, the term brief (/term) and Wins (/wins) in brief.ts, and publishers (/devs, /dev) and the week (/week) in more.ts.
  * Pages are drawn in the browser from small JSON files the scan wrote in advance, so the server only
  * hands out files. Charts are inline SVG; every value is also in a table, so nothing depends on hovering.
  */
@@ -8,6 +8,7 @@ import type { DayData, DayMeta, TermIndex } from "../src/types";
 import { pager } from "./pager";
 import { termPage, winsPage } from "./brief";
 import { checkPage, exportPage, gapsBlock } from "./extras";
+import { devPage, devsPage, weekPage } from "./more";
 import { termsPage } from "./terms";
 
 type Days = Record<string, DayMeta>;
@@ -379,6 +380,9 @@ async function route() {
     else if (p === "/trends") await trends();
     else if (p === "/term") await termPage({ app, esc, fmt, bindTips, loadJson: load });
     else if (p === "/wins") await winsPage({ app, esc, fmt, bindTips, loadJson: load });
+    else if (p === "/devs") await devsPage({ app, esc, fmt, bindTips, loadJson: load });
+    else if (p === "/dev") await devPage({ app, esc, fmt, bindTips, loadJson: load });
+    else if (p === "/week") await weekPage({ app, esc, fmt, bindTips, loadJson: load });
     else if (p === "/check") await checkPage({ app, esc, fmt, bindTips, loadJson: load });
     else if (p === "/export") await exportPage({ app, esc, fmt, bindTips, loadJson: load });
     else await overview();
@@ -396,7 +400,7 @@ function go(href: string) {
 document.addEventListener("click", (e) => {
   const a = (e.target as Element).closest("a");
   if (!a || a.origin !== location.origin || a.target || e.metaKey || e.ctrlKey || e.shiftKey) return;
-  if (!/^\/($|day\/|trends|terms?|check|export|wins)/.test(a.pathname)) return;
+  if (!/^\/($|day\/|trends|terms?|check|export|wins|devs?|week)/.test(a.pathname)) return;
   e.preventDefault();
   go(a.pathname + a.search);
 });

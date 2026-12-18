@@ -1,6 +1,6 @@
 /**
- * Openings: a term whose biggest extension left the store (delisted) or has not been updated for
- * GAP.staleDays (stale). Both come from data the scan already has: the snapshot diff and the
+ * Openings: a term whose biggest extension left the store (delisted), has not been updated for
+ * GAP.staleDays (stale), or is rated under GAP.lowRating (low_rating). Both come from data the scan already has: the snapshot diff and the
  * "updated" date on detail pages. An extension the scan never read cannot be reported as delisted.
  */
 import { GAP } from "./config";
@@ -16,11 +16,18 @@ export function staleLeader(s: Stat, items: Record<string, Item>, now: number): 
   return days >= GAP.staleDays ? { kind: "stale", term: s.q, id: top.id!, name: top.name, users: top.users, days } : null;
 }
 
+/** The biggest relevant extension of a term when it has GAP.minUsers+ users and a rating under GAP.lowRating. */
+export function lowRatedLeader(s: Stat, items: Record<string, Item>): Gap | null {
+  const top = s.rows.filter((r) => r.rel && r.id).sort((a, b) => b.users - a.users)[0];
+  const x = top && items[top.id!];
+  if (!top || !x || top.users < GAP.minUsers || x.rating == null || (x.nr ?? 0) < GAP.minRatings || x.rating >= GAP.lowRating) return null;
+  return { kind: "low_rating", term: s.q, id: top.id!, name: top.name, users: top.users, days: null, rating: Math.round(x.rating * 10) / 10, ratings: x.nr! };
+}
+
 export function findGaps(ev: Evidence, stats: Stat[]): Gap[] {
   const out: Gap[] = [];
   for (const s of stats) {
-    const g = staleLeader(s, ev.items, ev.now);
-    if (g) out.push(g);
+    for (const g of [staleLeader(s, ev.items, ev.now), lowRatedLeader(s, ev.items)]) if (g) out.push(g);
   }
   for (const x of ev.gone ?? []) {
     const name = toks(x.name).join(" ");
