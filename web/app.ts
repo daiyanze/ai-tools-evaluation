@@ -30,6 +30,10 @@ const fmt = (n: number | null | undefined) => {
   return v >= 10000 ? `${(v / 1000).toFixed(1).replace(".0", "")}k` : v.toLocaleString("en-US");
 };
 const q = encodeURIComponent;
+/** One chip for every status and verdict on every page: cls picks the colour (s-… or v-…). */
+const chip = (cls: string, label: string) => `<span class="chipst ${cls}"><i></i>${esc(label)}</span>`;
+const verdictChip = (v: string) => chip("v-" + v.toLowerCase(), v);
+const title = (t?: string) => (document.title = t ? `${t} · Nichedawn` : "Nichedawn");
 const storeLink = (t: string) => `https://chromewebstore.google.com/search/${q(t)}`;
 
 function niceStep(v: number) {
@@ -150,19 +154,20 @@ function wave(rows: { name: string; users: number; age: number }[]) {
 async function overview() {
   const days = await load<Days>("/data/index/days.json");
   const ds = Object.keys(days).sort();
-  if (!ds.length) return void (app.innerHTML = "<h1>New-term scan</h1><p class='meta'>No finished scan yet.</p>");
+  if (!ds.length) return void (app.innerHTML = "<h1>Overview</h1><p class='meta'>No finished scan yet.</p>");
   const latest = ds[ds.length - 1], m = days[latest];
   const sum = (k: "go" | "watch") => ds.reduce((a, d) => a + (days[d][k] || 0), 0);
-  app.innerHTML = `<h1>New-term scan</h1>
+  title();
+  app.innerHTML = `<h1>Overview</h1>
 <p class="sub">Daily scan of the Chrome Web Store. Latest run: <a href="/day/${latest}">${latest}</a>.</p>
 ${tiles([["", fmt(m.new), `new extensions on ${latest}`], ["", ds.length, "days scanned"], ["go", sum("go"), "GO terms, all days"], ["watch", sum("watch"), "WATCH terms, all days"]])}
-<div class="controls"><label for="day">Open a day</label><select id="day">${[...ds].reverse().map((d) => `<option>${d}</option>`).join("")}</select>
+<div class="fbar"><label for="day">Open a day</label><select id="day">${[...ds].reverse().map((d) => `<option>${d}</option>`).join("")}</select>
 <label for="from">or list days from</label><input type="date" id="from" min="${ds[0]}" max="${latest}" value="${ds[0]}">
 <label for="to">to</label><input type="date" id="to" min="${ds[0]}" max="${latest}" value="${latest}"></div>
 <h2>New extensions per day</h2><div class="card">${barsByDay(ds.slice(-30).map((d) => [d, days[d].new || 0]))}</div>
 <h2>Every day</h2>
-<div class="card"><table id="days"><tr><th>day</th><th class="n">new</th><th class="n">delisted</th><th class="n">terms checked</th><th class="n">GO</th><th class="n">WATCH</th><th>top term</th></tr>
-${[...ds].reverse().map((d) => { const x = days[d]; return `<tr data-d="${d}"><td><a href="/day/${d}">${d}</a></td><td class="n">${fmt(x.new)}</td><td class="n">${fmt(x.gone)}</td><td class="n">${fmt(x.checked)}</td><td class="n">${x.go || 0}</td><td class="n">${x.watch || 0}</td><td>${x.top ? `<a href="/trends?t=${q(x.top)}">${esc(x.top)}</a>` : ""}</td></tr>`; }).join("")}</table></div>`;
+<div class="card scroll"><table id="days"><tr><th>day</th><th class="n">new</th><th class="n">delisted</th><th class="n">terms checked</th><th class="n">GO</th><th class="n">WATCH</th><th>top term</th></tr>
+${[...ds].reverse().map((d) => { const x = days[d]; return `<tr data-d="${d}"><td><a class="t mono" href="/day/${d}">${d}</a></td><td class="n">${fmt(x.new)}</td><td class="n">${fmt(x.gone)}</td><td class="n">${fmt(x.checked)}</td><td class="n">${x.go || 0}</td><td class="n">${x.watch || 0}</td><td>${x.top ? `<a href="/trends?t=${q(x.top)}">${esc(x.top)}</a>` : ""}</td></tr>`; }).join("")}</table></div>`;
   (document.getElementById("day") as HTMLSelectElement).onchange = (e) => go(`/day/${(e.target as HTMLSelectElement).value}`);
   const range = () => {
     const f = (document.getElementById("from") as HTMLInputElement).value, t = (document.getElementById("to") as HTMLInputElement).value;
@@ -182,25 +187,26 @@ async function dayPage(day: string) {
   const prev = i > 0 ? ds[i - 1] : null, next = i >= 0 && i < ds.length - 1 ? ds[i + 1] : null;
   const cards = shown.slice(0, 24).map((v) => {
     const rows = d.entrants[v.term] ?? [];
-    return `<div class="card term"><h3><span class="badge ${v.verdict}">${v.verdict}</span><a href="${storeLink(v.term)}">${esc(v.term)}</a>
+    return `<div class="card term"><h3>${verdictChip(v.verdict)}<a href="${storeLink(v.term)}">${esc(v.term)}</a>
 <span class="meta">score ${v.score} · <a href="/trends?t=${q(v.term)}">trend</a></span></h3><p class="why">${esc(v.reasons)}</p>
 ${rows.length ? wave(rows) : "<p class='meta'>No entrants.</p>"}
 ${details("Entrants table", ["extension", "users", "days"], rows.map((r) => [r.name, fmt(r.users), r.age]), [1, 2])}</div>`;
   });
-  const vt = d.verdicts.map((v) => `<tr class="${v.verdict}"><td>${v.verdict}</td><td class="n">${v.score}</td><td><a href="/trends?t=${q(v.term)}">${esc(v.term)}</a></td><td>${esc(v.reasons)}</td><td>${esc(v.leader)}</td></tr>`).join("");
-  app.innerHTML = `<h1>New-term scan ${day}</h1>
-<p class="sub">Compared with the snapshot of ${esc(m.prev || "n/a")}. Details read for ${fmt(m.fresh)} new extensions.
-${prev ? `<a href="/day/${prev}">← ${prev}</a>` : ""} ${next ? `<a href="/day/${next}">${next} →</a>` : ""}</p>
+  const vt = d.verdicts.map((v) => `<tr><td>${verdictChip(v.verdict)}</td><td class="n">${v.score}</td><td><a class="t" href="/trends?t=${q(v.term)}">${esc(v.term)}</a></td><td>${esc(v.reasons)}</td><td>${esc(v.leader)}</td></tr>`).join("");
+  title(`Scan of ${day}`);
+  app.innerHTML = `<div class="phead"><div><h1>Scan of ${day}</h1>
+<p class="sub">Compared with the snapshot of ${esc(m.prev || "n/a")}. Details read for ${fmt(m.fresh)} new extensions.</p></div>
+<div class="right">${prev ? `<a class="btn mono" href="/day/${prev}">← ${prev}</a>` : ""}${next ? `<a class="btn mono" href="/day/${next}">${next} →</a>` : ""}<a class="btn" href="/terms?day=${day}">Explore terms</a></div></div>
 ${tiles([["", fmt(m.new), "new extensions since the last snapshot"], ["", fmt(m.checked), "terms checked"], ["go", m.go, "GO: build now"], ["watch", m.watch, "WATCH: look by hand"]])}
 <h2>GO and WATCH terms</h2>
 <p class="sub">Each dot is an extension with the term in its name, launched in the last 120 days. Right = newer, up = more users (log scale).</p>
-<div class="legend"><span><i style="background:var(--series-2)"></i>leader</span><span><i style="background:var(--series-1)"></i>other entrants</span></div>
+<div class="legend"><span><i style="--dot:var(--series-2)"></i>leader</span><span><i style="--dot:var(--series-1)"></i>other entrants</span></div>
 <div class="grid2">${cards.join("") || "<p class='meta'>Nothing passed on this day.</p>"}</div>
 <div class="grid2"><div><h2>New extensions by category</h2><div class="card">${hbars(d.cats)}
 ${details("Table", ["category", "new"], d.cats.map(([c, n]) => [c, fmt(n)]), [1])}</div></div></div>
 <h2>Verdicts</h2>
 <p class="sub">GO and WATCH, then the best 30 SKIPs. All terms: <a href="/data/runs/${day}/judged.csv">judged.csv</a> · <a href="/data/runs/${day}/report.csv">report.csv</a> · <a href="/data/runs/${day}/summary.md">summary.md</a> · <a href="/data/runs/${day}/new.csv">new extensions</a> · <a href="/data/runs/${day}/new.txt">new ids</a></p>
-<div class="card"><table><tr><th>verdict</th><th class="n">score</th><th>term</th><th>why</th><th>leader (users, days)</th></tr>${vt}</table></div>`;
+<div class="card scroll"><table><tr><th>verdict</th><th class="n">score</th><th>term</th><th>why</th><th>leader (users, days)</th></tr>${vt}</table></div>`;
   bindTips(app);
 }
 
@@ -208,6 +214,9 @@ ${details("Table", ["category", "new"], d.cats.map(([c, n]) => [c, fmt(n)]), [1]
 
 type Status = "new" | "rising" | "flat" | "taken" | "gone";
 const STATUS: Record<Status, string> = { new: "new", rising: "rising", flat: "flat", taken: "taken", gone: "not seen today" };
+/** Trend statuses share the colours of the Terms page statuses they are closest to. */
+const STATUS_CLS: Record<Status, string> = { new: "s-new", rising: "s-heating", flat: "s-dormant", taken: "s-taken", gone: "s-dormant" };
+const VERDICT: Record<string, string> = { G: "GO", W: "WATCH", S: "SKIP" };
 const METRIC = { u: [1, "Users of new entrants (total)"], n: [0, "New entrants"], lu: [2, "Leader users"] } as const;
 
 async function trends() {
@@ -230,18 +239,19 @@ async function trends() {
   if (!sel.length) sel = terms.filter((x) => x.v !== "S").sort((a, b) => b.last[5] - a.last[5]).slice(0, 2).map((x) => x.t);
   let sortKey = "du", dir = -1;
 
+  title("Keyword trends");
   app.innerHTML = `<h1>Keyword trends</h1>
 <p class="sub">Every term the scan has checked, day by day over the last ${ds.length} day(s). The numbers count relevant extensions launched in the last 120 days that have the term in their name.
 <b>new</b> = first seen in the last 2 days · <b>rising</b> = their total users grew 20%+ (and 20+) over the last 3 checks · <b>taken</b> = a relevant extension with 10,000+ users already has the term.</p>
 <h2>Compare</h2>
-<div class="controls"><label for="metric">Measure</label><select id="metric">${Object.entries(METRIC).map(([k, [, n]]) => `<option value="${k}">${n}</option>`).join("")}</select><span id="leg"></span></div>
+<div class="fbar"><label for="metric">Measure</label><select id="metric">${Object.entries(METRIC).map(([k, [, n]]) => `<option value="${k}">${n}</option>`).join("")}</select><span class="legend right" id="leg"></span></div>
 <div class="card" id="cmp"></div>
 <h2>All terms</h2>
-<div class="controls"><input type="search" id="q" placeholder="Filter terms" aria-label="Filter terms">
+<div class="fbar"><input type="search" id="q" placeholder="Filter terms" aria-label="Filter terms">
 <label for="st">Status</label><select id="st"><option value="">any</option>${Object.entries(STATUS).map(([k, n]) => `<option value="${k}">${n}</option>`).join("")}</select>
 <label for="vf">Verdict today</label><select id="vf"><option value="">any</option><option value="G">GO</option><option value="W">WATCH</option><option value="S">SKIP</option></select>
-<span class="meta" id="count"></span></div>
-<div class="card"><table><thead><tr><th>compare</th><th class="sort" data-k="t">term</th><th>status</th><th>users trend</th><th class="n sort" data-k="u">users</th>
+<span class="meta right" id="count"></span></div>
+<div class="card scroll"><table><thead><tr><th>compare</th><th class="sort" data-k="t">term</th><th>status</th><th>users trend</th><th class="n sort" data-k="u">users</th>
 <th class="n sort" data-k="du">3-check change</th><th class="n sort" data-k="n">entrants</th><th class="n">leader</th><th class="sort" data-k="first">first seen</th><th>verdict</th></tr></thead><tbody id="tb"></tbody></table></div>`;
 
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -262,9 +272,10 @@ async function trends() {
     rows.sort((a, b) => { const A = key[sortKey](a), B = key[sortKey](b); return (A < B ? -1 : A > B ? 1 : 0) * dir; });
     $("count").textContent = `${rows.length} of ${terms.length} terms`;
     $("tb").innerHTML = rows.slice(0, 300).map((x) => `<tr class="${sel.includes(x.t) ? "sel" : ""}"><td><input type="checkbox" data-t="${esc(x.t)}" aria-label="compare ${esc(x.t)}"${sel.includes(x.t) ? " checked" : ""}></td>
-<td><a href="${storeLink(x.t)}">${esc(x.t)}</a></td><td><span class="st ${x.st}">${STATUS[x.st]}</span></td><td>${spark(x.byDay)}</td>
-<td class="n">${fmt(x.last[1])}</td><td class="n">${x.du > 0 ? "+" : ""}${fmt(x.du)}</td><td class="n">${x.last[0]}</td><td class="n">${fmt(x.last[2])}</td><td>${x.first}</td>
-<td>${({ G: "GO", W: "WATCH", S: "SKIP" } as Record<string, string>)[x.v] ?? ""}</td></tr>`).join("");
+<td><a class="t" href="${storeLink(x.t)}">${esc(x.t)}</a></td><td>${chip(STATUS_CLS[x.st], STATUS[x.st])}</td><td>${spark(x.byDay)}</td>
+<td class="n">${fmt(x.last[1])}</td><td class="n">${x.du > 0 ? "+" : ""}${fmt(x.du)}</td><td class="n">${x.last[0]}</td><td class="n">${fmt(x.last[2])}</td><td class="mono nw">${x.first}</td>
+<td>${VERDICT[x.v] ? verdictChip(VERDICT[x.v]) : ""}</td></tr>`).join("");
+    app.querySelectorAll<HTMLElement>("th.sort").forEach((th) => th.setAttribute("aria-sort", th.dataset.k === sortKey ? (dir > 0 ? "ascending" : "descending") : "none"));
     $("tb").querySelectorAll<HTMLInputElement>("input[data-t]").forEach((cb) => (cb.onchange = () => {
       const t = cb.dataset.t!;
       sel = cb.checked ? [...sel, t].slice(-3) : sel.filter((s) => s !== t);
@@ -292,9 +303,9 @@ async function trends() {
     sel.forEach((t, k) => {
       const pts = ds.filter((d) => idx[t][d]).map((d) => [xi(d), yi(idx[t][d][ix] as number)]);
       if (pts.length > 1) s += `<path class="ln s${k + 1}" d="${pts.map((p, i) => `${i ? "L" : "M"}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join("")}"/>`;
-      for (const p of pts) s += `<circle class="pt${k + 1}" cx="${p[0]}" cy="${p[1]}" r="4" stroke="var(--surface-2)" stroke-width="2"/>`;
+      for (const p of pts) s += `<circle class="pt${k + 1}" cx="${p[0]}" cy="${p[1]}" r="4"/>`;
       if (pts.length) ends.push([pts[pts.length - 1][1], t]);
-      leg.insertAdjacentHTML("beforeend", `<span class="chip"><i style="background:var(--series-${k + 1})"></i>${esc(t)}</span>`);
+      leg.insertAdjacentHTML("beforeend", `<span><i class="line" style="--dot:var(--series-${k + 1})"></i>${esc(t)}</span>`);
     });
     ends.sort((a, b) => a[0] - b[0]);
     let lastY = -99;
