@@ -20,7 +20,7 @@ export function gapsBlock(d: DayData, { esc, fmt }: Pick<Ctx, "esc" | "fmt">): s
   const rows = gaps.map((g) => `<tr><td>${chip(...GAP_LABEL[g.kind])}</td><td>${g.term ? `<a class="t" href="/term?t=${q(g.term)}">${esc(g.term)}</a>` : "<span class='meta'>no checked term</span>"}</td>
 <td><a href="${storePage(g.id)}">${esc(g.name)}</a></td><td class="n">${fmt(g.users)}</td><td>${g.kind === "stale" ? `no update for ${fmt(g.days)} days` : g.kind === "low_rating" ? `rated ${g.rating} from ${fmt(g.ratings)} ratings` : "left the store since the last snapshot"}</td></tr>`);
   return `<h2>Openings</h2>
-<p class="sub">The biggest extension of a term left the store, has had no update for a year, or is rated under 3.5. Only extensions the scan has read can show up here. <a href="/data/runs/${d.day}/gaps.json">gaps.json</a></p>
+<p class="sub" title="The biggest extension of a term left the store, has had no update for a year, or is rated under 3.5. Only extensions the scan has read can show up here.">Leaders that left, went stale or are rated low · <a href="/data/runs/${d.day}/gaps.json">gaps.json</a></p>
 <div class="card scroll"><table><thead><tr><th>signal</th><th>term</th><th>extension</th><th class="n">users</th><th>what happened</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
 }
 
@@ -29,7 +29,7 @@ export async function checkPage({ app, esc, fmt }: Ctx) {
   const t0 = new URLSearchParams(location.search).get("t") ?? "";
   document.title = "Check a term · Nichedawn";
   app.innerHTML = `<h1>Check a term</h1>
-<p class="sub">Judges any term with the rules of the daily scan: the extensions that have every word of it in their name, how new they are and how fast they grow.</p>
+<p class="sub">Is this term still open?</p>
 <form class="fbar" id="cf"><label for="ct">Term</label><input type="search" id="ct" name="t" maxlength="60" placeholder="claude export" required value="${esc(t0)}" style="flex:1;min-width:12rem">
 <button type="submit">Check</button></form><div id="cr" aria-live="polite"></div>`;
   const out = document.getElementById("cr")!, input = document.getElementById("ct") as HTMLInputElement;
@@ -72,7 +72,7 @@ export async function exportPage({ app, esc, loadJson }: Ctx) {
   const files = (d: string) => ["day.json", "judged.csv", "report.csv", "new.csv", "gaps.json", "summary.md"].map((f) => `<a href="/data/runs/${d}/${f}">${f}</a>`).join(" · ");
   const arows = alerts.slice(0, 60).map((a) => `<tr><td class="mono">${a.day}</td><td>${chip(...ALERT_CHIP[a.kind])}</td><td>${a.term ? `<a class="t" href="/trends?t=${q(a.term)}">${esc(a.term)}</a>` : ""}</td><td>${esc(a.text)}</td></tr>`);
   app.innerHTML = `<h1>Alerts and data</h1>
-<p class="sub">Follow the scan without opening this site, or take the data somewhere else. Everything here needs the site's password.</p>
+<p class="sub">Feeds, exports and the MCP server. All need the site's password.</p>
 <h2>Alerts</h2>
 <div class="card"><p>An alert is a term that became GO or WATCH, or a new opening (a leader delisted or gone stale), compared with the day before.</p>
 <p><b>Feed</b>: <a href="/feed.xml" target="_blank">${esc(o)}/feed.xml</a> (Atom, last 30 days). Give your reader the password as HTTP Basic, any user name.</p>

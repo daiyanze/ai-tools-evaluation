@@ -8,6 +8,7 @@ import {
   apply, applyBase, brushText, plain, fromQuery, inBrush, markMoves, mostSimilar, noFilters, STATUSES, SWEET_SPOT, termsFromCsv, toQuery,
   type Brush, type Filters, type Status, type Term,
 } from "./model";
+import { help } from "./ui";
 import { pager } from "./pager";
 
 export interface Ctx {
@@ -61,10 +62,9 @@ export async function termsPage(c: Ctx) {
   document.title = "Terms · Nichedawn";
   const themeNames = [...new Set(all.map((t) => t.theme))].sort((x, y) => Number(x === "Other") - Number(y === "Other") || x.localeCompare(y));
   // Every control has a fixed place: nothing is added to or removed from the bars while filtering, so they never reflow.
-  app.innerHTML = `<div class="phead"><h1>Terms</h1>
+  app.innerHTML = `<div class="phead"><h1>Terms${help("Every term of one scan. <b>Score</b> (0–100) is higher when a term is newer and its leader grows faster. Hover a status to see its rule. A box drawn on the map also filters the other views. <b>More like this</b> compares terms as they are today.")}</h1>
 <span class="right"><label class="meta" for="tday">Scan</label><select id="tday">${[...ds].reverse().map((d) => `<option${d === day ? " selected" : ""}>${d}</option>`).join("")}</select></span></div>
-<div class="seg tabs" role="group" aria-label="View">${VIEWS.map(([k, n]) => `<button type="button" data-view="${k}">${n}</button>`).join("")}</div>
-<p class="sub hint" id="hint"></p>
+<div class="seg tabs" role="group" aria-label="View">${VIEWS.map(([k, n, tip]) => `<button type="button" data-view="${k}" title="${tip}">${n}</button>`).join("")}</div>
 <div class="fbar rows">
 <div class="frow"><span class="lab">Status</span><span class="fgroup">${STATUSES.map((s) => `<button type="button" class="pill st ${cls(s)}" data-status="${s}" title="${LANE_RULE[s]}"><i></i>${s}<b></b></button>`).join("")}</span>
 <input type="search" id="tq" class="right" placeholder="Search terms" aria-label="Search terms"></div>
@@ -91,7 +91,7 @@ export async function termsPage(c: Ctx) {
     body.innerHTML = `<div class="card scroll"><table class="terms"><thead><tr>${cols.map(([k, n, numeric]) =>
       `<th class="sort${numeric ? " n" : ""}" data-k="${k}" aria-sort="${sortKey === k ? (dir > 0 ? "ascending" : "descending") : "none"}">${n}</th>`).join("")}</tr></thead><tbody id="ttb"></tbody></table><div id="ttp"></div>
 ${sorted.length ? "" : "<p class='meta'>No term passes these filters.</p>"}</div>`;
-    pager($("ttb"), $("ttp")).set(sorted.map((t) => `<tr><td><div class="tname">${termLink(t)}${t.moved ? `<span class="moved">${esc(t.moved)}</span>` : ""}</div><div class="meta small" title="${esc(plain(t).now)}${t.leader ? ` Biggest: ${esc(t.leader)}.` : ""}">${esc(plain(t).window)}</div></td>
+    pager($("ttb"), $("ttp")).set(sorted.map((t) => `<tr title="${esc(plain(t).now)} ${esc(plain(t).window)}"><td><div class="tname">${termLink(t)}${t.moved ? `<span class="moved">${esc(t.moved)}</span>` : ""}</div><div class="meta small">${esc(t.leader)}</div></td>
 <td>${chip(t.status)}</td><td class="n">${meter(t.score)}<b class="mono">${t.score}</b></td><td class="n mono">${t.entrants ? t.age + " d" : "–"}</td><td class="n mono">${t.entrants}</td>
 <td class="n mono">${fmt(t.leaderUsers)}</td><td class="n mono up">${t.pace ? "+" + fmt(t.pace) : "–"}</td></tr>`));
     body.querySelectorAll<HTMLElement>("th.sort").forEach((th) => (th.onclick = () => {
@@ -130,10 +130,10 @@ ${sorted.length ? "" : "<p class='meta'>No term passes these filters.</p>"}</div
     s += "</svg>";
     body.innerHTML = `<div class="split"><div class="grow"><div class="card">${s}</div>
 <div class="fbar"><button type="button" id="sweet" class="primary">Sweet spot</button><button type="button" id="unbrush">Clear selection</button>
-<span class="meta">Dot size = number of entrants. ${f.brush ? "Selected: " + esc(brushText(f.brush)) + "." : "Drag on the chart to select terms; the selection also applies to the other views."}</span></div></div>
+<span class="meta small right">${f.brush ? esc(brushText(f.brush)) : "Drag to select · dot size = entrants"}</span></div></div>
 <div class="card side"><div class="sidehead"><span class="lab">${f.brush ? "In your selection" : "All matching terms"}</span><b class="mono">${rows.length}</b></div>
 ${rows.slice(0, 12).map((t) => `<div class="srow"><div><div class="tname">${termLink(t)}</div><div class="meta small">${chip(t.status)} ${t.entrants ? `${t.age} d · +${fmt(t.pace)}/day` : "no entrants"}</div></div><b class="mono">${t.score}</b></div>`).join("")}
-${rows.length > 12 ? `<p class="meta small">and ${rows.length - 12} more in the table view.</p>` : ""}${rows.length ? "" : "<p class='meta'>Nothing here. Drag a bigger box or switch more statuses on.</p>"}</div></div>`;
+${rows.length > 12 ? `<p class="meta small">and ${rows.length - 12} more in the table view.</p>` : ""}${rows.length ? "" : "<p class='meta'>Nothing here.</p>"}</div></div>`;
     c.bindTips(body);
     $("sweet").onclick = () => { f.brush = { ...SWEET_SPOT }; draw(); };
     $("unbrush").onclick = () => { f.brush = null; draw(); };
@@ -163,12 +163,11 @@ ${rows.length > 12 ? `<p class="meta small">and ${rows.length - 12} more in the 
     const shown = STATUSES.filter((s) => f.status.includes(s));
     body.innerHTML = `<div class="lanes">${shown.map((s) => {
       const cards = rows.filter((t) => t.status === s).sort((a, b) => Number(!!b.moved) - Number(!!a.moved) || b.score - a.score);
-      return `<section class="lane"><h2 class="${cls(s)}"><i></i>${s}<span class="mono meta">${cards.length}</span></h2><p class="meta small">${LANE_RULE[s]}</p>
-${cards.slice(0, 8).map((t) => `<div class="lcard">${t.moved ? `<span class="moved">${esc(t.moved)}</span>` : ""}<div class="lrow"><span class="tname">${termLink(t)}</span><b class="mono">${t.score}</b></div>
+      return `<section class="lane"><h2 class="${cls(s)}" title="${LANE_RULE[s]}"><i></i>${s}<span class="mono meta">${cards.length}</span></h2>
+${cards.slice(0, 8).map((t) => `<div class="lcard">${t.moved ? `<span class="moved" title="Changed since the previous scan">${esc(t.moved)}</span>` : ""}<div class="lrow"><span class="tname">${termLink(t)}</span><b class="mono">${t.score}</b></div>
 <div class="meta small">${t.entrants ? `${t.age} d · ${t.entrants} entrant(s) · +${fmt(t.pace)}/day` : "no entrants"}</div></div>`).join("")}
-${cards.length > 8 ? `<button type="button" class="linkbtn" data-only="${s}">Show all ${cards.length}</button>` : ""}${cards.length ? "" : "<p class='meta small'>None today.</p>"}</section>`;
-    }).join("") || "<p class='meta'>Switch at least one status on.</p>"}</div>
-<p class="meta small">Orange notes mark terms whose status changed since the previous scan${before ? ` (${before})` : ""}, or that were checked for the first time.</p>`;
+${cards.length > 8 ? `<button type="button" class="linkbtn" data-only="${s}">Show all ${cards.length}</button>` : ""}${cards.length ? "" : "<p class='meta small'>–</p>"}</section>`;
+    }).join("") || "<p class='meta'>Switch at least one status on.</p>"}</div>`;
     body.querySelectorAll<HTMLElement>("[data-only]").forEach((b) => (b.onclick = () => { f.status = [b.dataset.only as Status]; view = "table"; draw(); }));
   }
 
@@ -185,7 +184,7 @@ ${[...ts].sort((a, b) => b.pace - a.pace || b.score - a.score).slice(0, 14).map(
 ${ts.length > 14 ? `<span class="meta small">+${ts.length - 14} more</span>` : ""}</div></section>`;
     }).join("") || "<p class='meta'>No term passes these filters.</p>"}</div>
 <div class="legend"><span class="lab">Score</span>${[0, 1, 2, 3, 4].map((i) => `<span><i class="sq sh${i}"></i>${i * 20}${i === 4 ? "+" : ""}</span>`).join("")}
-<span class="meta small right">Click a theme name to see only that theme. Themes are well-known product names found in the terms.</span></div>`;
+<span class="meta small right">size = growth</span></div>`;
     c.bindTips(body);
     body.querySelectorAll<HTMLElement>("[data-theme]").forEach((b) => (b.onclick = () => { f.theme = f.theme === b.dataset.theme ? "" : b.dataset.theme!; draw(); }));
   }
@@ -196,13 +195,12 @@ ${ts.length > 14 ? `<span class="meta small">+${ts.length - 14} more</span>` : "
     if (!r) return void (body.innerHTML = "<div class='card'><p class='meta'>No term with entrants in this scan.</p></div>");
     ref = r.term;
     const list = mostSimilar(rows, r);
-    body.innerHTML = `<div class="fbar"><label for="tref">Find terms that look like</label><select id="tref">${pool.slice(0, 200).map((t) => `<option${t.term === r.term ? " selected" : ""}>${esc(t.term)}</option>`).join("")}</select>
+    body.innerHTML = `<div class="fbar"><label for="tref">Like</label><select id="tref">${pool.slice(0, 200).map((t) => `<option${t.term === r.term ? " selected" : ""}>${esc(t.term)}</option>`).join("")}</select>
 <span class="meta mono right">${r.age} d · ${r.entrants} entrant(s) · +${fmt(r.pace)}/day · score ${r.score}</span></div>
 <div class="card scroll"><table class="terms"><thead><tr><th>term</th><th>match</th><th class="n">first entrant</th><th class="n">entrants</th><th class="n">per day</th><th class="n">score</th></tr></thead><tbody>
 ${list.map((t) => `<tr><td><div class="tname">${termLink(t)}</div><div class="meta small">${chip(t.status)}</div></td><td><span class="meter wide dark"><i style="width:${t.match}%"></i></span><b class="mono">${t.match}%</b></td>
 <td class="n mono">${t.age} d</td><td class="n mono">${t.entrants}</td><td class="n mono up">+${fmt(t.pace)}</td><td class="n mono">${t.score}</td></tr>`).join("")}</tbody></table>
-${list.length ? "" : "<p class='meta'>No other term passes these filters.</p>"}</div>
-<p class="meta small">Match compares leader growth, number of entrants and age as they are in this scan. Comparing terms at the same age needs more history than the scan has kept so far.</p>`;
+${list.length ? "" : "<p class='meta'>No other term passes these filters.</p>"}</div>`;
     ($("tref") as HTMLSelectElement).onchange = (e) => { ref = (e.target as HTMLSelectElement).value; draw(); };
   }
 
@@ -217,7 +215,6 @@ ${list.length ? "" : "<p class='meta'>No other term passes these filters.</p>"}<
       b.querySelector("b")!.textContent = String(base.filter((t) => t.status === b.dataset.status && inBrush(t, f.brush)).length);
     });
     app.querySelectorAll<HTMLElement>("[data-min]").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.min) === f.min)));
-    $("hint").textContent = VIEWS.find((v) => v[0] === view)![2];
     $("tcount").textContent = `${rows.length} of ${all.length} terms`;
     const th = $<HTMLSelectElement>("ttheme");
     // A theme from a link that this scan does not have still shows as the choice.
