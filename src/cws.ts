@@ -44,9 +44,25 @@ export function parseItems(html: string): Map<string, Item> {
   return acc;
 }
 
-/** Extension ids listed in one sitemap shard. */
-export function shardIds(xml: string): string[] {
-  return [...xml.matchAll(/<loc>https:\/\/chromewebstore\.google\.com\/detail\/[^/<]*\/([a-p]{32})<\/loc>/g)].map((m) => m[1]);
+/** [id, slug] of every extension listed in one sitemap shard. The slug is the start of the name (see slugName). */
+export function shardEntries(xml: string): [string, string][] {
+  return [...xml.matchAll(/<loc>https:\/\/chromewebstore\.google\.com\/detail\/([^/<]*)\/([a-p]{32})<\/loc>/g)].map((m) => [m[2], m[1]]);
+}
+
+/** The sitemap cuts the name in a URL at this many characters. */
+export const SLUG_MAX = 25;
+
+/** A sitemap slug as words: "voice-input-for-claude-ch" -> "voice input for claude". A last word that may be cut is dropped. */
+export function slugName(slug: string): string {
+  let s = slug;
+  try {
+    s = decodeURIComponent(slug);
+  } catch {
+    /* keep as it is */
+  }
+  const words = s.toLowerCase().split("-").filter(Boolean);
+  if ([...s].length >= SLUG_MAX) words.pop();
+  return words.join(" ");
 }
 
 /** Shard URLs listed in the sitemap index. */

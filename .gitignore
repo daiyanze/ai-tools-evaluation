@@ -4,4 +4,4 @@ public/
 data/
 .wrangler/
 .dev.vars
-scanner/cws-new-terms/worker/
+extra.log

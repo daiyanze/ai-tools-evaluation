@@ -5,10 +5,12 @@
  *   bun run d1 [DATA_DIR] [--day YYYY-MM-DD] [--local]
  *
  * Remote needs CLOUDFLARE_API_TOKEN (with D1 Edit) and CLOUDFLARE_ACCOUNT_ID; the database is created on first use.
- * Tables: days, judged, report, new_items, entrants (see SCHEMA below).
+ * Tables: days, judged, report, new_items, entrants, and extra_items, which this script only creates:
+ * another job may fill it and `bun run extra` reads it (see SCHEMA below and src/extra.ts).
  */
 import { mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { parseCsv } from "../src/csv";
 import { today } from "../src/pipeline";
 import type { DayData } from "../src/types";
 
@@ -27,30 +29,10 @@ CREATE TABLE IF NOT EXISTS new_items (day TEXT, id TEXT, name TEXT, users INTEGE
   category TEXT, created TEXT, site TEXT, PRIMARY KEY (day, id));
 CREATE TABLE IF NOT EXISTS entrants (day TEXT, term TEXT, rank INTEGER, name TEXT, users INTEGER, age_days INTEGER,
   PRIMARY KEY (day, term, rank));
+CREATE TABLE IF NOT EXISTS extra_items (day TEXT, term TEXT, source TEXT, items TEXT, PRIMARY KEY (day, term, source));
 CREATE INDEX IF NOT EXISTS judged_term ON judged (term, day);
 CREATE INDEX IF NOT EXISTS new_items_id ON new_items (id);
 `;
-
-/** RFC 4180 CSV -> rows of strings. */
-export function parseCsv(t: string): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [], cell = "", q = false;
-  for (let i = 0; i < t.length; i++) {
-    const ch = t[i];
-    if (q) {
-      if (ch === '"') {
-        if (t[i + 1] === '"') { cell += '"'; i++; } else q = false;
-      } else cell += ch;
-    } else if (ch === '"') q = true;
-    else if (ch === ",") { row.push(cell); cell = ""; }
-    else if (ch === "\n" || ch === "\r") {
-      if (ch === "\r" && t[i + 1] === "\n") i++;
-      row.push(cell); rows.push(row); row = []; cell = "";
-    } else cell += ch;
-  }
-  if (cell || row.length) { row.push(cell); rows.push(row); }
-  return rows;
-}
 
 const lit = (v: unknown) =>
   v === null || v === undefined || v === "" ? "NULL" : typeof v === "number" ? String(v) : `'${String(v).replaceAll("'", "''")}'`;
@@ -90,7 +72,7 @@ export async function daySql(dataDir: string, day: string) {
   return sql.join("\n");
 }
 
-async function sh(cmd: string[]) {
+export async function sh(cmd: string[]) {
   const p = Bun.spawn(cmd, { stdout: "pipe", stderr: "inherit" });
   const out = await new Response(p.stdout).text();
   if ((await p.exited) !== 0) throw new Error(`${cmd.join(" ")} failed:\n${out}`);
@@ -109,20 +91,30 @@ async function databaseId() {
   return id;
 }
 
-if (import.meta.main) {
-  const args: string[] = process.argv.slice(2);
-  const di = args.indexOf("--day");
-  const day = di >= 0 ? args[di + 1] : today();
-  const local = args.includes("--local");
-  const data = args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--day") ?? "data";
+/** `wrangler d1 execute` on the database, local or remote; give a SQL file or one command. */
+export async function d1(local: boolean, what: { file: string } | { command: string }) {
   await mkdir(".wrangler", { recursive: true });
-  const file = resolve(`.wrangler/d1-${day}.sql`);
-  await Bun.write(file, await daySql(data, day));
   const id = local ? "00000000-0000-0000-0000-000000000000" : await databaseId();
   const cfg = resolve(".wrangler/d1.jsonc");
   await Bun.write(cfg, JSON.stringify({ name: "cws-new-terms-d1", compatibility_date: "2026-12-01", d1_databases: [{ binding: "DB", database_name: DB, database_id: id }] }));
-  await sh(["bunx", "wrangler", "d1", "execute", DB, "-c", cfg, local ? "--local" : "--remote", "--file", file, "-y"]);
-  const check = await sh(["bunx", "wrangler", "d1", "execute", DB, "-c", cfg, local ? "--local" : "--remote", "--json", "--command",
-    `SELECT (SELECT count(*) FROM judged WHERE day='${day}') AS judged, (SELECT count(*) FROM new_items WHERE day='${day}') AS new_items, (SELECT count(*) FROM days) AS days`]);
+  const base = ["bunx", "wrangler", "d1", "execute", DB, "-c", cfg, local ? "--local" : "--remote"];
+  return "file" in what ? sh([...base, "--file", what.file, "-y"]) : sh([...base, "--json", "--command", what.command]);
+}
+
+export const cli = () => {
+  const args: string[] = process.argv.slice(2);
+  const di = args.indexOf("--day");
+  return { day: di >= 0 ? args[di + 1] : today(), local: args.includes("--local"),
+    data: args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--day") ?? "data" };
+};
+
+if (import.meta.main) {
+  const { day, local, data } = cli();
+  await mkdir(".wrangler", { recursive: true });
+  const file = resolve(`.wrangler/d1-${day}.sql`);
+  await Bun.write(file, await daySql(data, day));
+  await d1(local, { file });
+  const check = await d1(local, { command:
+    `SELECT (SELECT count(*) FROM judged WHERE day='${day}') AS judged, (SELECT count(*) FROM new_items WHERE day='${day}') AS new_items, (SELECT count(*) FROM days) AS days` });
   console.log(`D1 ${local ? "(local)" : ""} ${day}:`, JSON.stringify(JSON.parse(check)[0]?.results?.[0] ?? check));
 }
