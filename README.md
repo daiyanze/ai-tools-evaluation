@@ -7,7 +7,7 @@
 **Spot new Chrome Web Store niches on day one, while the window is still open.**
 
 A daily scan finds terms that just appeared in the store (a new AI model, a new feature, a new trend),<br>
-counts the extensions already named for it, and scores how early you still are.
+counts the extensions already named after each one, and scores how early you still are.
 
 ![Bun](https://img.shields.io/badge/runtime-Bun-000?logo=bun&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178c6?logo=typescript&logoColor=white)
