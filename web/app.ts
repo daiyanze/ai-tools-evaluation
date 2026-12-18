@@ -1,9 +1,10 @@
 /**
- * The result site: overview (/), one day (/day/<day>) and keyword trends (/trends).
+ * The result site: overview (/), one day (/day/<day>), the terms explorer (/terms, in terms.ts) and keyword trends (/trends).
  * Pages are drawn in the browser from small JSON files the scan wrote in advance, so the server only
  * hands out files. Charts are inline SVG; every value is also in a table, so nothing depends on hovering.
  */
 import type { DayData, DayMeta, TermIndex } from "../src/types";
+import { termsPage } from "./terms";
 
 type Days = Record<string, DayMeta>;
 
@@ -353,6 +354,7 @@ async function route() {
   try {
     const m = p.match(/^\/day\/(\d{4}-\d{2}-\d{2})$/);
     if (m) await dayPage(m[1]);
+    else if (p === "/terms") await termsPage({ app, esc, fmt, bindTips, loadJson: load });
     else if (p === "/trends") await trends();
     else await overview();
   } catch (e) {
@@ -369,7 +371,7 @@ function go(href: string) {
 document.addEventListener("click", (e) => {
   const a = (e.target as Element).closest("a");
   if (!a || a.origin !== location.origin || a.target || e.metaKey || e.ctrlKey || e.shiftKey) return;
-  if (!/^\/($|day\/|trends)/.test(a.pathname)) return;
+  if (!/^\/($|day\/|trends|terms)/.test(a.pathname)) return;
   e.preventDefault();
   go(a.pathname + a.search);
 });
