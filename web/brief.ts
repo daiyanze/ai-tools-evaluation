@@ -6,6 +6,7 @@ import { prototypePrompt, type Brief } from "../src/brief";
 import { JUDGE as J } from "../src/config";
 import type { CheckResult } from "../src/live";
 import type { TermIndex, Win } from "../src/types";
+import { kitSlug, starterKit, zipStore } from "./kit";
 import type { Ctx } from "./terms";
 
 const q = encodeURIComponent;
@@ -22,7 +23,7 @@ export function briefHtml(b: Brief, { esc, fmt }: H): string {
 <span class="meta">score ${b.score} · <a href="https://chromewebstore.google.com/search/${q(b.term)}">store search</a> · <a href="/trends?t=${q(b.term)}">trend</a></span></h3>
 <p class="why">${esc(b.reasons)}</p>
 ${b.days_left !== null ? `<div class="window${b.days_left ? "" : " shut"}"><div class="wbar" role="img" aria-label="${b.days_left} of ${J.lateDays} days left"><i style="width:${(100 * b.days_left) / J.lateDays}%"></i></div><p><b>${b.days_left ? `${b.days_left} day(s) left` : "Window closed"}</b></p></div>` : ""}
-<p class="acts"><button type="button" class="primary copyp">Copy prompt</button><span class="meta small copied" aria-live="polite"></span></p></div>
+<p class="acts"><button type="button" class="primary copyp">Copy prompt</button><button type="button" class="kit" title="A folder Chrome can load as it is: manifest, empty popup, the prompt and a listing draft">Starter kit (.zip)</button><span class="meta small copied" aria-live="polite"></span></p></div>
 <div class="grid2"><div><h2>Timing</h2><div class="card"><p>${esc(when)}</p>
 ${b.host ? `<p class="meta">About <b>${esc(b.host)}</b>${b.category ? ` · category ${esc(b.category)}` : ""}</p>` : b.category ? `<p class="meta">Category ${esc(b.category)}</p>` : ""}</div></div>
 <div><h2>What is left open</h2><div class="card">${b.weak.length ? list(b.weak) : "<p class='meta'>Nothing obvious in the store data.</p>"}
@@ -37,6 +38,16 @@ ${b.hints.length ? `<h2 title="Taken from rivals' names: a hint at the features 
 
 export function bindBrief(root: ParentNode, b: Brief) {
   const btn = root.querySelector<HTMLButtonElement>(".copyp"), note = root.querySelector<HTMLElement>(".copied");
+  const kit = root.querySelector<HTMLButtonElement>(".kit");
+  if (kit && note) kit.onclick = () => {
+    const dir = kitSlug(b.term), url = URL.createObjectURL(new Blob([zipStore(starterKit(b), dir)], { type: "application/zip" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${dir}-starter-kit.zip`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    note.textContent = "Downloaded: unzip, Load unpacked, run PROMPT.md";
+  };
   if (!btn || !note) return;
   btn.onclick = async () => {
     try {

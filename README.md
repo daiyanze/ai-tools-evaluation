@@ -190,6 +190,7 @@ CI ([`ci.yml`](.github/workflows/ci.yml)) runs the typecheck, the tests and the 
 │   ├── terms.ts          Terms explorer and its five views
 │   ├── extras.ts         instant check, alerts-and-data page, openings block
 │   ├── brief.ts          term brief page, Wins page
+│   ├── kit.ts            starter kit of a term and its .zip (no DOM, tested)
 │   ├── more.ts           Publishers and This week pages
 │   ├── model.ts          status, score, theme and filters (no DOM, tested)
 │   └── app.css
