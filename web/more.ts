@@ -20,7 +20,7 @@ export async function devsPage(c: Ctx) {
 <td>${d.bulk ? chip("s-suspected-spam", "Bulk launches") : ""}</td><td class="n">${d.recent}</td><td class="n">${d.items.length}</td>
 <td class="n">${fmt(Math.max(...d.items.map((i) => i.users)))}</td><td>${esc(d.items.slice(0, 3).map((i) => i.name.slice(0, 40)).join(" · "))}</td></tr>`);
   app.innerHTML = `<h1>Publishers</h1>
-<p class="sub">Publishers with two or more extensions in the catalog, most recent launches first. "Bulk launches" marks five or more launches in 30 days with almost no users: usually generated listings, and a reason to distrust a term they crowd. ${NOTE}</p>
+<p class="sub" title="${NOTE} Publishers with two or more extensions in the catalog. Bulk launches: five or more launches in 30 days with almost no users, usually generated listings.">Who launches a lot.</p>
 <div class="fbar"><a class="btn" href="/devs${only ? "" : "?bulk=1"}">${only ? "Show all" : "Only bulk launchers"}</a><span class="meta">${fmt(all.length)} publishers, ${fmt(all.filter((d) => d.bulk).length)} launching in bulk</span></div>
 <div class="card scroll">${rows.length ? `<table><thead><tr><th>publisher</th><th></th><th class="n">launched in 30 days</th><th class="n">in catalog</th><th class="n">most users</th><th>newest</th></tr></thead><tbody>${rows.join("")}</tbody></table>` : "<p class='meta'>None yet: publishers are recorded from the first scan after this page was added.</p>"}</div>`;
 }
@@ -52,7 +52,7 @@ export async function weekPage({ app, esc, fmt, loadJson }: Ctx) {
 <h2>New terms</h2>
 ${table("<th>day</th><th>verdict</th><th>term</th><th class='n'>score</th><th>why</th>", w.terms.map((a) => `<tr><td class="mono">${a.day}</td><td>${chip(...KIND[a.kind])}</td><td>${term(a.term)}</td><td class="n">${a.score ?? ""}</td><td>${esc(a.text)}</td></tr>`), "No term became GO or WATCH this week.")}
 <h2>Heating up</h2>
-<p class="sub">Terms whose leader gained the most users during the week, among terms nobody with 10,000+ users holds.</p>
+
 ${table("<th>term</th><th class='n'>leader users, start</th><th class='n'>now</th><th class='n'>gain</th><th class='n'>days checked</th>", w.heating.map((h) => `<tr><td>${term(h.term)}</td><td class="n">${fmt(h.from)}</td><td class="n">${fmt(h.to)}</td><td class="n">+${fmt(h.gain)}</td><td class="n">${h.days}</td></tr>`), "No leader gained users this week.")}
 <h2>Openings</h2>
 ${table("<th>day</th><th>signal</th><th>term</th><th>what happened</th>", w.openings.map((a) => `<tr><td class="mono">${a.day}</td><td>${chip(...KIND[a.kind])}</td><td>${a.term ? term(a.term) : ""}</td><td>${esc(a.text)}</td></tr>`), "No opening this week.")}`;

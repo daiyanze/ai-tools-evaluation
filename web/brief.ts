@@ -15,16 +15,14 @@ type H = Pick<Ctx, "esc" | "fmt">;
 /** The brief as HTML. Call bindBrief on the container afterwards to make the copy button work. */
 export function briefHtml(b: Brief, { esc, fmt }: H): string {
   const list = (xs: string[]) => `<ul>${xs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
-  const when = b.entrants
-    ? `The first new extension with this term launched ${fmt(b.wave_days)} day(s) ago; ${fmt(b.entrants)} have launched in the last 120 days. ${b.days_left ? `By the scan's rules about ${b.days_left} day(s) are left before it counts as late.` : "By the scan's rules it is already late."}`
-    : "No new extension has this term in its name: either nobody has moved yet, or there is no wave.";
+  const when = b.entrants ? `First launch ${fmt(b.wave_days)} day(s) ago · ${fmt(b.entrants)} in the last 120 days` : "No new extension uses this term yet";
   const rows = b.rivals.map((r, i) => `<tr><td>${i ? "" : "<b>"}<a href="${storePage(r.id)}">${esc(r.name)}</a>${i ? "" : "</b>"}${r.publisher_id ? `<br><a class="meta" href="/dev?id=${q(r.publisher_id)}">${esc(r.publisher || "publisher")}</a>` : ""}</td>
 <td class="n">${fmt(r.users)}</td><td class="n">${r.age ?? ""}</td><td class="n">${r.rating !== null && (r.ratings ?? 0) > 0 ? `${r.rating.toFixed(1)} (${fmt(r.ratings)})` : ""}</td><td class="n">${r.updated_days ?? ""}</td></tr>`);
   return `<div class="card term"><h3><span class="chipst v-${b.verdict.toLowerCase()}"><i></i>${b.verdict}</span>${esc(b.term)}
 <span class="meta">score ${b.score} · <a href="https://chromewebstore.google.com/search/${q(b.term)}">store search</a> · <a href="/trends?t=${q(b.term)}">trend</a></span></h3>
 <p class="why">${esc(b.reasons)}</p>
-${b.days_left !== null ? `<div class="window${b.days_left ? "" : " shut"}"><div class="wbar" role="img" aria-label="${b.days_left} of ${J.lateDays} days left"><i style="width:${(100 * b.days_left) / J.lateDays}%"></i></div><p><b>${b.days_left ? `About ${b.days_left} day(s) left to be early.` : "Past the early window: later copies of a term usually stay small."}</b></p></div>` : ""}
-<p><button type="button" class="primary copyp">Copy prototype prompt</button> <span class="meta copied" aria-live="polite">Paste it into Claude Code, Cursor or another coding agent.</span></p></div>
+${b.days_left !== null ? `<div class="window${b.days_left ? "" : " shut"}"><div class="wbar" role="img" aria-label="${b.days_left} of ${J.lateDays} days left"><i style="width:${(100 * b.days_left) / J.lateDays}%"></i></div><p><b>${b.days_left ? `${b.days_left} day(s) left` : "Window closed"}</b></p></div>` : ""}
+<p class="acts"><button type="button" class="primary copyp">Copy prompt</button><span class="meta small copied" aria-live="polite"></span></p></div>
 <div class="grid2"><div><h2>Timing</h2><div class="card"><p>${esc(when)}</p>
 ${b.host ? `<p class="meta">About <b>${esc(b.host)}</b>${b.category ? ` · category ${esc(b.category)}` : ""}</p>` : b.category ? `<p class="meta">Category ${esc(b.category)}</p>` : ""}</div></div>
 <div><h2>What is left open</h2><div class="card">${b.weak.length ? list(b.weak) : "<p class='meta'>Nothing obvious in the store data.</p>"}
@@ -33,7 +31,7 @@ ${b.flags.length ? list(b.flags) : ""}</div></div></div>
 <h2>Who is there</h2>
 ${rows.length ? `<div class="card scroll"><table><thead><tr><th>extension</th><th class="n">users</th><th class="n">days since launch</th><th class="n">rating (count)</th><th class="n">days since update</th></tr></thead><tbody>${rows.join("")}</tbody></table>
 <p class="meta">${fmt(b.matched)} extension(s) have the term in their name; the biggest ${rows.length} are shown.</p></div>` : "<div class='card'><p class='meta'>Nobody yet.</p></div>"}
-${b.hints.length ? `<h2>Words rivals use next to it</h2><div class="card"><p>${b.hints.map((w) => `<span class="chipst s-dormant">${esc(w)}</span>`).join(" ")}</p><p class="meta">Taken from their names: a hint at the features people offer, not a list of what users want.</p></div>` : ""}
+${b.hints.length ? `<h2 title="Taken from rivals' names: a hint at the features people offer, not a list of what users want">Words rivals use</h2><div class="card"><p>${b.hints.map((w) => `<span class="chipst s-dormant">${esc(w)}</span>`).join(" ")}</p></div>` : ""}
 <details><summary>Prototype prompt</summary><pre class="mono prompt" style="white-space:pre-wrap">${esc(prototypePrompt(b))}</pre></details>`;
 }
 
@@ -43,11 +41,11 @@ export function bindBrief(root: ParentNode, b: Brief) {
   btn.onclick = async () => {
     try {
       await navigator.clipboard.writeText(prototypePrompt(b));
-      note.textContent = "Copied. Add what makes yours different before you run it.";
+      note.textContent = "Copied";
     } catch {
       // no clipboard access: open the prompt so it can be selected by hand
       root.querySelector("details")?.setAttribute("open", "");
-      note.textContent = "Could not reach the clipboard: the prompt is shown below.";
+      note.textContent = "Copy blocked: prompt shown below";
     }
   };
 }
@@ -94,7 +92,7 @@ export async function termPage({ app, esc, fmt, loadJson }: Ctx) {
   const b = got.brief, r = got.live;
   const from = got.day ? `From the scan of <a href="/day/${got.day}">${got.day}</a>.`
     : `The daily scan has not written a brief for this term; this one was read from the store now${r?.partial ? ` and counts ${fmt(r.counted)} of ${fmt(r.matched)} matching extensions` : ""}.`;
-  app.innerHTML = `<h1>${esc(term)}</h1><p class="sub">What the store shows about this term, on one page. ${from}</p>${briefHtml(b, { esc, fmt })}`;
+  app.innerHTML = `<h1>${esc(term)}</h1><p class="sub">${from}</p>${briefHtml(b, { esc, fmt })}`;
   bindBrief(app, b);
 }
 
@@ -116,7 +114,7 @@ export async function winsPage({ app, esc, fmt, loadJson }: Ctx) {
 <td class="n">${fmt(now)}</td><td class="n">${ds.length > 1 ? `${now >= first ? "+" : ""}${fmt(now - first)} in ${ds.length} days` : ""}</td></tr>` };
   }).sort((a, b) => b.now - a.now);
   app.innerHTML = `<h1>Wins</h1>
-<p class="sub">Extensions built from a term found here, and how they did. The scan reads each one's store page every day.</p>
+<p class="sub">Extensions built from a term found here.</p>
 ${rows.length ? `<div class="card scroll"><table><thead><tr><th>extension</th><th>term</th><th>term first seen</th><th>launched</th><th class="n">days after the term</th><th class="n">users</th><th class="n">change</th></tr></thead><tbody>${rows.map((r) => r.html).join("")}</tbody></table></div>`
     : `<div class="card"><p>Nothing here yet.</p><p class="meta">Built an extension from a term on this site? Add its id and the term to <code>BUILT</code> in <code>src/config.ts</code>; it shows up after the next scan.</p></div>`}`;
 }
