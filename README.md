@@ -48,7 +48,9 @@ A weekly look sees a wave too late. Nichedawn looks every morning and tells you 
 - **Term brief** at `/term?t=<term>`. One page per term: timing, who is there, what they leave open, the words rivals use, all read off the store data.
 - **Prototype prompt.** One button on every brief copies a prompt for a coding agent (Claude Code, Cursor, …) with the term, the rivals and the limits that keep a new extension reviewable.
 - **Wins** at `/wins`. Extensions built from a term found here, with their users day by day.
-- **Openings.** A term is flagged when its biggest extension left the store, or has had no update for a year.
+- **Openings.** A term is flagged when its biggest extension left the store, has had no update for a year, or is rated under 3.5.
+- **This week** at `/week`. The last seven days on one page: new GO and WATCH terms, the leaders that grew most, the openings.
+- **Publishers** at `/devs`. Who is behind the new extensions, and who launches in bulk.
 - **Alerts.** An Atom feed at `/feed.xml`, plus an optional daily Slack message and e-mail, for terms that became GO or WATCH and for new openings.
 - **MCP endpoint and downloads.** `/mcp` lets an AI assistant read the scan and run the instant check; `/export` lists every file (CSV and JSON) you can download.
 - **Shareable filters.** Every filter lives in the URL.
@@ -173,6 +175,8 @@ CI ([`ci.yml`](.github/workflows/ci.yml)) runs the typecheck, the tests and the 
 │   ├── extra.ts          the optional extra data source
 │   ├── gaps.ts           openings: delisted or stale leaders
 │   ├── brief.ts          the term brief and the prototype prompt
+│   ├── weekly.ts         the week in one page
+│   ├── devs.ts           publishers and bulk launchers
 │   ├── alerts.ts         what is new on a day; feed, Slack and e-mail text
 │   ├── names.ts          the store's name list, as the instant check reads it
 │   ├── live.ts           the instant check
@@ -184,6 +188,7 @@ CI ([`ci.yml`](.github/workflows/ci.yml)) runs the typecheck, the tests and the 
 │   ├── terms.ts          Terms explorer and its five views
 │   ├── extras.ts         instant check, alerts-and-data page, openings block
 │   ├── brief.ts          term brief page, Wins page
+│   ├── more.ts           Publishers and This week pages
 │   ├── model.ts          status, score, theme and filters (no DOM, tested)
 │   └── app.css
 ├── scripts/
@@ -231,10 +236,18 @@ List the extensions built from a term in `BUILT` in [`src/config.ts`](src/config
 
 ### Openings
 
-Two signals, written to `runs/<day>/gaps.json` and shown on the day page:
+Three signals, written to `runs/<day>/gaps.json` and shown on the day page:
 
 - **Delisted**: an extension with `GAP.minUsers` (1,000) or more users left the store since the previous snapshot. Only extensions the scan has read before can be reported, so coverage grows with the catalog.
 - **Stale leader**: the biggest extension of a term has `GAP.minUsers` or more users and no update for `GAP.staleDays` (365).
+- **Low-rated leader**: the biggest extension of a term has `GAP.minUsers` or more users and a rating under `GAP.lowRating` (3.5) from at least `GAP.minRatings` (10) ratings.
+
+### This week and Publishers
+
+The build writes two more files from the data directory:
+
+- `data/weekly.json` ([`src/weekly.ts`](src/weekly.ts)): over the seven days up to the latest scan, the terms that became GO or WATCH (one line per term), the 15 terms whose leader gained most users (terms held by a 10,000+ extension are left out), and the openings. `/week` shows it; the MCP tool `get_week` returns it.
+- `data/devs.json` ([`src/devs.ts`](src/devs.ts)): publishers with two or more extensions in the catalog. A publisher with `DEVS.bulkLaunches` (5) or more launches in `DEVS.days` (30) and a median under `DEVS.bulkMedianUsers` (20) users is marked as launching in bulk. Only the publisher's id and display name are kept. `/devs` lists them and `/dev?id=` shows one; the brief links each rival's publisher.
 
 ### Alerts
 
@@ -248,7 +261,7 @@ The deploy job sends both once a day after the pages are up. Set the variable `S
 
 ### MCP
 
-`POST /mcp` is an MCP server over HTTP with six tools: `list_days`, `get_day`, `get_term`, `get_brief`, `get_alerts` and `check_term`. Send the password as `Authorization: Bearer <password>`:
+`POST /mcp` is an MCP server over HTTP with seven tools: `list_days`, `get_day`, `get_term`, `get_brief`, `get_week`, `get_alerts` and `check_term`. Send the password as `Authorization: Bearer <password>`:
 
 ```sh
 claude mcp add --transport http nichedawn https://<your-worker>/mcp --header "Authorization: Bearer <password>"
@@ -266,7 +279,7 @@ Everything tunable lives in [`src/config.ts`](src/config.ts).
 | `SCAN` | batch sizes, requests in flight, retries, the daily caps (`maxNew`, `maxTerms`, `matchCap`), retention days |
 | `JUDGE` | every verdict threshold (taken, fresh, late, spam, crowded, …) |
 | `BUILT` | extensions built from a term found here, followed on the Wins page |
-| `GAP`, `CHECK` | thresholds for openings; limits of the instant check |
+| `GAP`, `DEVS`, `CHECK` | thresholds for openings and bulk publishers; limits of the instant check |
 | `OFF_LIMITS`, `NEEDS_DEVICE` | categories that are always skipped, or capped at WATCH |
 
 ### Secrets
@@ -295,6 +308,7 @@ Set under repository **Settings → Secrets and variables → Actions** (needed 
 - [ ] Theme clustering beyond the product list
 - [x] Instant check, openings, alerts (feed, Slack, e-mail), MCP endpoint and downloadable data
 - [x] Term brief, prototype prompt and Wins page
+- [x] Low-rated leader signal, Publishers and This week pages
 - [ ] Self-serve e-mail subscriptions (needs a sender domain)
 - [ ] Custom domain, then rename the Worker, D1 and data repository to Nichedawn
 - [ ] Public site without the password

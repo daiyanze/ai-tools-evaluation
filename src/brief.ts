@@ -22,6 +22,7 @@ export interface Rival {
   updated_days: number | null;
   site: string | null;
   publisher: string | null;
+  publisher_id: string | null;
 }
 
 export interface Brief {
@@ -59,7 +60,7 @@ export function makeBrief(s: Stat, items: Record<string, Item>, v: Verdict, now:
   const rival = (r: (typeof rel)[number]): Rival => {
     const x = items[r.id!];
     return { id: r.id!, name: r.name, users: r.users, age: r.age, rating: x?.rating ?? null, ratings: x?.nr ?? null,
-      updated_days: x?.updated ? Math.trunc((now - x.updated) / 86400) : null, site: r.site ?? null, publisher: x?.pub?.name ?? null };
+      updated_days: x?.updated ? Math.trunc((now - x.updated) / 86400) : null, site: r.site ?? null, publisher: x?.pub?.name ?? null, publisher_id: x?.pub?.id ?? null };
   };
   const rivals = rel.slice(0, 5).map(rival);
   const leader = rivals[0];

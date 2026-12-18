@@ -168,3 +168,39 @@ describe("wins", () => {
     expect(wins({ [id("a")]: { term: "x", name: "X", created: null, users: {} } }, new Map(), "2026-12-21")).toEqual({});
   });
 });
+
+describe("low-rated leader", () => {
+  const { lowRatedLeader } = require("../src/gaps") as typeof import("../src/gaps");
+  const big = { ...item("a", "Tab Sorter Pro", 8000, 900), rating: 2.84, nr: 120 };
+  test("a big leader rated under 3.5 is an opening", () => {
+    expect(lowRatedLeader(stat("tab sorter", [big], NOW), { [big.id]: big })).toEqual({ kind: "low_rating", term: "tab sorter", id: big.id, name: "Tab Sorter Pro", users: 8000, days: null, rating: 2.8, ratings: 120 });
+  });
+  test("not with few ratings, a good rating or few users", () => {
+    for (const x of [{ ...big, nr: 4 }, { ...big, rating: 4.2 }, { ...big, users: 300 }]) expect(lowRatedLeader(stat("tab sorter", [x], NOW), { [x.id]: x })).toBeNull();
+  });
+});
+
+describe("publishers", () => {
+  const { devIndex } = require("../src/devs") as typeof import("../src/devs");
+  const c = (ch: string, name: string, users: number, age: number, p: string): CatalogItem => ({ ...item(ch, name, users, age), pub: { id: p, name: "Pub " + p }, seen: "2026-12-19", read: "2026-12-19" });
+  test("grouped by publisher; many empty launches in a month is bulk", () => {
+    const farm = "abcde".split("").map((ch, i) => c(ch, `PDF tool ${i}`, i, i + 1, "farm"));
+    const got = devIndex([...farm, c("f", "Solo", 900, 3, "solo"), c("g", "Good one", 5000, 10, "ok"), c("h", "Good two", 800, 400, "ok"), { ...c("i", "No pub", 1, 1, "x"), pub: null }], NOW);
+    expect(got.map((d) => [d.id, d.recent, d.bulk, d.items.length])).toEqual([["farm", 5, true, 5], ["ok", 1, false, 2]]);
+  });
+});
+
+describe("weekly", () => {
+  const { weekly } = require("../src/weekly") as typeof import("../src/weekly");
+  const v = (term: string, verdict: Verdict["verdict"], score: number): Verdict => ({ verdict, score, term, reasons: "why", wave_days: 1, newest_days: 0, entrants: 1, leader: "", leader_pace: 0, best_follower_pace: 0, max_users_relevant: 0, n_10k_plus: 0 });
+  const day = (d: string, verdicts: Verdict[], n: number): DayData => ({ day: d, meta: { ...base, new: n, gone: 2, checked: 0, go: 0, watch: 0, skip: 0, top: "" }, cats: [], verdicts, entrants: {}, gaps: [] });
+  test("the last seven days, one line per term, leaders that grew", () => {
+    const days = [day("2026-12-10", [v("old", "GO", 90)], 500), day("2026-12-18", [v("a", "WATCH", 40)], 100), day("2026-12-19", [v("a", "GO", 70), v("b", "WATCH", 35)], 200)];
+    const idx = { a: { "2026-12-18": [1, 40, 40, 0, "W", 40], "2026-12-19": [2, 300, 260, 0, "G", 70] }, big: { "2026-12-18": [1, 9, 20000, 1, "S", 0], "2026-12-19": [1, 9, 30000, 1, "S", 0] } } as unknown as import("../src/types").TermIndex;
+    const w = weekly(days, idx)!;
+    expect(w).toMatchObject({ from: "2026-12-13", to: "2026-12-19", days: 2, new_extensions: 300, delisted: 4 });
+    expect(w.terms.map((a) => [a.term, a.kind])).toEqual([["a", "GO"], ["b", "WATCH"]]);
+    expect(w.heating).toEqual([{ term: "a", from: 40, to: 260, gain: 220, days: 2 }]);
+    expect(weekly([], {})).toBeNull();
+  });
+});

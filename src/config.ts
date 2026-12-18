@@ -45,8 +45,12 @@ export const JUDGE = {
   minSignalUsers: 300,
 };
 
-/** Openings (see gaps.ts): the biggest extension of a term must have this many users, and "stale" is this long without an update. */
-export const GAP = { minUsers: 1000, staleDays: 365 };
+/** Openings (see gaps.ts): the biggest extension of a term must have this many users; "stale" is this long without
+ * an update; "low rating" is a rating under lowRating from at least minRatings ratings. */
+export const GAP = { minUsers: 1000, staleDays: 365, lowRating: 3.5, minRatings: 10 };
+
+/** Publishers (see devs.ts): the window for "recent", and what counts as launching in bulk. */
+export const DEVS = { days: 30, bulkLaunches: 5, bulkMedianUsers: 20 };
 
 /** The instant check (see live.ts). */
 export const CHECK = { maxWords: 6, maxChars: 60, connections: 6, cacheSeconds: 86400, rows: 12 };

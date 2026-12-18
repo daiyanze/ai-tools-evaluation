@@ -99,7 +99,7 @@ export interface Evidence {
 
 /** An opening next to a term: its biggest extension left the store, or has not been updated for a long time. */
 export interface Gap {
-  kind: "delisted" | "stale";
+  kind: "delisted" | "stale" | "low_rating";
   /** "" when a delisted extension matches no term checked today */
   term: string;
   id: string;
@@ -107,6 +107,9 @@ export interface Gap {
   users: number;
   /** stale: days since the last update */
   days: number | null;
+  /** low_rating: the rating and how many ratings it is from */
+  rating?: number;
+  ratings?: number;
 }
 
 export interface DayMeta {

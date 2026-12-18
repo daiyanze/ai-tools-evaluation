@@ -7,7 +7,7 @@ import type { DayData, Gap } from "./types";
 
 export interface Alert {
   day: string;
-  kind: "GO" | "WATCH" | "delisted" | "stale";
+  kind: "GO" | "WATCH" | Gap["kind"];
   term: string;
   /** one sentence that says why */
   text: string;
@@ -18,9 +18,8 @@ export interface Alert {
 
 const gapKey = (g: Gap) => `${g.kind}|${g.term}|${g.id}`;
 export const gapText = (g: Gap) =>
-  g.kind === "delisted"
-    ? `${g.name} (${g.users.toLocaleString("en-US")} users) left the store`
-    : `${g.name} (${g.users.toLocaleString("en-US")} users) has had no update for ${g.days} days`;
+  `${g.name} (${g.users.toLocaleString("en-US")} users) ` +
+  (g.kind === "delisted" ? "left the store" : g.kind === "stale" ? `has had no update for ${g.days} days` : `is rated ${g.rating} from ${g.ratings} ratings`);
 
 export function dayAlerts(d: DayData, prev?: DayData | null): Alert[] {
   const before = new Map((prev?.verdicts ?? []).map((v) => [v.term, v.verdict]));
@@ -42,7 +41,7 @@ export function feedAlerts(days: DayData[], keep = 30): Alert[] {
 }
 
 const x = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-const LABEL: Record<Alert["kind"], string> = { GO: "GO", WATCH: "WATCH", delisted: "Delisted", stale: "Stale leader" };
+const LABEL: Record<Alert["kind"], string> = { GO: "GO", WATCH: "WATCH", delisted: "Delisted", stale: "Stale leader", low_rating: "Low-rated leader" };
 export const alertTitle = (a: Alert) => `${LABEL[a.kind]}: ${a.term || a.text}`;
 export const alertPath = (a: Alert) => (a.term ? `/trends?t=${encodeURIComponent(a.term)}` : `/day/${a.day}`);
 
