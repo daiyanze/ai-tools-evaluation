@@ -4,6 +4,7 @@
  * hands out files. Charts are inline SVG; every value is also in a table, so nothing depends on hovering.
  */
 import type { DayData, DayMeta, TermIndex } from "../src/types";
+import { pager } from "./pager";
 import { termsPage } from "./terms";
 
 type Days = Record<string, DayMeta>;
@@ -166,13 +167,15 @@ ${tiles([["", fmt(m.new), `new extensions on ${latest}`], ["", ds.length, "days 
 <label for="to">to</label><input type="date" id="to" min="${ds[0]}" max="${latest}" value="${latest}"></div>
 <h2>New extensions per day</h2><div class="card">${barsByDay(ds.slice(-30).map((d) => [d, days[d].new || 0]))}</div>
 <h2>Every day</h2>
-<div class="card scroll"><table id="days"><tr><th>day</th><th class="n">new</th><th class="n">delisted</th><th class="n">terms checked</th><th class="n">GO</th><th class="n">WATCH</th><th>top term</th></tr>
-${[...ds].reverse().map((d) => { const x = days[d]; return `<tr data-d="${d}"><td><a class="t mono" href="/day/${d}">${d}</a></td><td class="n">${fmt(x.new)}</td><td class="n">${fmt(x.gone)}</td><td class="n">${fmt(x.checked)}</td><td class="n">${x.go || 0}</td><td class="n">${x.watch || 0}</td><td>${x.top ? `<a href="/trends?t=${q(x.top)}">${esc(x.top)}</a>` : ""}</td></tr>`; }).join("")}</table></div>`;
+<div class="card scroll"><table id="days"><thead><tr><th>day</th><th class="n">new</th><th class="n">delisted</th><th class="n">terms checked</th><th class="n">GO</th><th class="n">WATCH</th><th>top term</th></tr></thead><tbody id="daysb"></tbody></table><div id="daysp"></div></div>`;
+  const dayRow = (d: string) => { const x = days[d]; return `<tr><td><a class="t mono" href="/day/${d}">${d}</a></td><td class="n">${fmt(x.new)}</td><td class="n">${fmt(x.gone)}</td><td class="n">${fmt(x.checked)}</td><td class="n">${x.go || 0}</td><td class="n">${x.watch || 0}</td><td>${x.top ? `<a href="/trends?t=${q(x.top)}">${esc(x.top)}</a>` : ""}</td></tr>`; };
+  const dayPages = pager(document.getElementById("daysb")!, document.getElementById("daysp")!);
   (document.getElementById("day") as HTMLSelectElement).onchange = (e) => go(`/day/${(e.target as HTMLSelectElement).value}`);
   const range = () => {
     const f = (document.getElementById("from") as HTMLInputElement).value, t = (document.getElementById("to") as HTMLInputElement).value;
-    app.querySelectorAll<HTMLTableRowElement>("#days tr[data-d]").forEach((tr) => (tr.hidden = (!!f && tr.dataset.d! < f) || (!!t && tr.dataset.d! > t)));
+    dayPages.set([...ds].reverse().filter((d) => (!f || d >= f) && (!t || d <= t)).map(dayRow));
   };
+  range();
   document.getElementById("from")!.onchange = range;
   document.getElementById("to")!.onchange = range;
   bindTips(app);
@@ -192,7 +195,7 @@ async function dayPage(day: string) {
 ${rows.length ? wave(rows) : "<p class='meta'>No entrants.</p>"}
 ${details("Entrants table", ["extension", "users", "days"], rows.map((r) => [r.name, fmt(r.users), r.age]), [1, 2])}</div>`;
   });
-  const vt = d.verdicts.map((v) => `<tr><td>${verdictChip(v.verdict)}</td><td class="n">${v.score}</td><td><a class="t" href="/trends?t=${q(v.term)}">${esc(v.term)}</a></td><td>${esc(v.reasons)}</td><td>${esc(v.leader)}</td></tr>`).join("");
+  const vt = d.verdicts.map((v) => `<tr><td>${verdictChip(v.verdict)}</td><td class="n">${v.score}</td><td><a class="t" href="/trends?t=${q(v.term)}">${esc(v.term)}</a></td><td>${esc(v.reasons)}</td><td>${esc(v.leader)}</td></tr>`);
   title(`Scan of ${day}`);
   app.innerHTML = `<div class="phead"><div><h1>Scan of ${day}</h1>
 <p class="sub">Compared with the snapshot of ${esc(m.prev || "n/a")}. Details read for ${fmt(m.fresh)} new extensions.</p></div>
@@ -206,7 +209,8 @@ ${tiles([["", fmt(m.new), "new extensions since the last snapshot"], ["", fmt(m.
 ${details("Table", ["category", "new"], d.cats.map(([c, n]) => [c, fmt(n)]), [1])}</div></div></div>
 <h2>Verdicts</h2>
 <p class="sub">GO and WATCH, then the best 30 SKIPs. All terms: <a href="/data/runs/${day}/judged.csv">judged.csv</a> · <a href="/data/runs/${day}/report.csv">report.csv</a> · <a href="/data/runs/${day}/summary.md">summary.md</a> · <a href="/data/runs/${day}/new.csv">new extensions</a> · <a href="/data/runs/${day}/new.txt">new ids</a></p>
-<div class="card scroll"><table><tr><th>verdict</th><th class="n">score</th><th>term</th><th>why</th><th>leader (users, days)</th></tr>${vt}</table></div>`;
+<div class="card scroll"><table><thead><tr><th>verdict</th><th class="n">score</th><th>term</th><th>why</th><th>leader (users, days)</th></tr></thead><tbody id="vtb"></tbody></table><div id="vtp"></div></div>`;
+  pager(document.getElementById("vtb")!, document.getElementById("vtp")!).set(vt);
   bindTips(app);
 }
 
@@ -252,7 +256,7 @@ async function trends() {
 <label for="vf">Verdict today</label><select id="vf"><option value="">any</option><option value="G">GO</option><option value="W">WATCH</option><option value="S">SKIP</option></select>
 <span class="meta right" id="count"></span></div>
 <div class="card scroll"><table><thead><tr><th>compare</th><th class="sort" data-k="t">term</th><th>status</th><th>users trend</th><th class="n sort" data-k="u">users</th>
-<th class="n sort" data-k="du">3-check change</th><th class="n sort" data-k="n">entrants</th><th class="n">leader</th><th class="sort" data-k="first">first seen</th><th>verdict</th></tr></thead><tbody id="tb"></tbody></table></div>`;
+<th class="n sort" data-k="du">3-check change</th><th class="n sort" data-k="n">entrants</th><th class="n">leader</th><th class="sort" data-k="first">first seen</th><th>verdict</th></tr></thead><tbody id="tb"></tbody></table><div id="tbp"></div></div>`;
 
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   const NS = "http://www.w3.org/2000/svg";
@@ -265,22 +269,24 @@ async function trends() {
     return `<svg class="spark" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><path d="${p}"/></svg>`;
   }
 
-  function table() {
+  const pages = pager($("tb"), $("tbp"), () => $("tb").querySelectorAll<HTMLInputElement>("input[data-t]").forEach((cb) => (cb.onchange = () => {
+    const t = cb.dataset.t!;
+    sel = cb.checked ? [...sel, t].slice(-3) : sel.filter((s) => s !== t);
+    update(true);
+  })));
+
+  /** keepPage: the same rows are redrawn (a tick in the compare column), so stay on the page. */
+  function table(keepPage = false) {
     const text = $<HTMLInputElement>("q").value.trim().toLowerCase(), f = $<HTMLSelectElement>("st").value, vf = $<HTMLSelectElement>("vf").value;
     const rows = terms.filter((x) => (!text || x.t.includes(text)) && (!f || x.st === f) && (!vf || x.v === vf));
     const key: Record<string, (x: (typeof terms)[number]) => number | string> = { du: (x) => x.du, u: (x) => x.last[1], n: (x) => x.last[0], first: (x) => x.first, t: (x) => x.t };
     rows.sort((a, b) => { const A = key[sortKey](a), B = key[sortKey](b); return (A < B ? -1 : A > B ? 1 : 0) * dir; });
     $("count").textContent = `${rows.length} of ${terms.length} terms`;
-    $("tb").innerHTML = rows.slice(0, 300).map((x) => `<tr class="${sel.includes(x.t) ? "sel" : ""}"><td><input type="checkbox" data-t="${esc(x.t)}" aria-label="compare ${esc(x.t)}"${sel.includes(x.t) ? " checked" : ""}></td>
+    pages.set(rows.map((x) => `<tr class="${sel.includes(x.t) ? "sel" : ""}"><td><input type="checkbox" data-t="${esc(x.t)}" aria-label="compare ${esc(x.t)}"${sel.includes(x.t) ? " checked" : ""}></td>
 <td><a class="t" href="${storeLink(x.t)}">${esc(x.t)}</a></td><td>${chip(STATUS_CLS[x.st], STATUS[x.st])}</td><td>${spark(x.byDay)}</td>
 <td class="n">${fmt(x.last[1])}</td><td class="n">${x.du > 0 ? "+" : ""}${fmt(x.du)}</td><td class="n">${x.last[0]}</td><td class="n">${fmt(x.last[2])}</td><td class="mono nw">${x.first}</td>
-<td>${VERDICT[x.v] ? verdictChip(VERDICT[x.v]) : ""}</td></tr>`).join("");
+<td>${VERDICT[x.v] ? verdictChip(VERDICT[x.v]) : ""}</td></tr>`), keepPage);
     app.querySelectorAll<HTMLElement>("th.sort").forEach((th) => th.setAttribute("aria-sort", th.dataset.k === sortKey ? (dir > 0 ? "ascending" : "descending") : "none"));
-    $("tb").querySelectorAll<HTMLInputElement>("input[data-t]").forEach((cb) => (cb.onchange = () => {
-      const t = cb.dataset.t!;
-      sel = cb.checked ? [...sel, t].slice(-3) : sel.filter((s) => s !== t);
-      update();
-    }));
   }
 
   function chart() {
@@ -337,15 +343,15 @@ async function trends() {
     hit.addEventListener("pointerleave", () => { tip.style.display = "none"; xh.setAttribute("visibility", "hidden"); });
   }
 
-  function update() {
+  function update(keepPage = false) {
     const u = new URL(location.href);
     u.searchParams.delete("t");
     sel.forEach((t) => u.searchParams.append("t", t));
     history.replaceState(null, "", u);
-    table();
+    table(keepPage);
     chart();
   }
-  for (const id of ["q", "st", "vf"]) $(id).addEventListener("input", table);
+  for (const id of ["q", "st", "vf"]) $(id).addEventListener("input", () => table());
   $("metric").addEventListener("change", chart);
   app.querySelectorAll<HTMLElement>("th.sort").forEach((th) => (th.onclick = () => {
     const k = th.dataset.k!;

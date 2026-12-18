@@ -68,6 +68,11 @@ th.sort[aria-sort=ascending]::after{content:" ↑"}th.sort[aria-sort=descending]
 .tname a:hover,td a.t:hover{text-decoration:underline}
 details{margin-top:.5rem}summary{cursor:pointer;color:var(--text-secondary);font-size:.85rem}
 
+/* ---- paging: the bar under a table ---- */
+.pager{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;padding-top:.6rem;margin-top:.1rem;border-top:1px solid var(--grid)}
+.pager[hidden]{display:none}.pager button:disabled{opacity:.4;cursor:default;border-color:var(--grid)}
+.pager select{margin-left:.3rem}
+
 /* ---- chip: every status and verdict, on every page ---- */
 .chipst{display:inline-flex;align-items:center;gap:.3rem;font-size:.78rem;line-height:1.5;padding:.05rem .55rem;border-radius:99px;background:var(--bg);color:var(--fg);white-space:nowrap;font-weight:500}
 .pill i,.chipst i,.lane h2 i,.legend i{width:8px;height:8px;border-radius:50%;background:var(--dot);display:inline-block;flex:none}

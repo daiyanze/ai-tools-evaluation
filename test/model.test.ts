@@ -1,7 +1,7 @@
 // The rules behind the Terms page: reading judged.csv, status, score, filters and the link format.
 import { describe, expect, test } from "bun:test";
 import {
-  apply, applyBase, brushText, earlyScore, fromQuery, markMoves, mostSimilar, noFilters, parseCsv, similarity, statusOf, SWEET_SPOT,
+  apply, applyBase, brushText, earlyScore, fromQuery, markMoves, mostSimilar, noFilters, pageOf, parseCsv, similarity, statusOf, SWEET_SPOT,
   termsFromCsv, themeOf, toQuery, type Filters, type Term,
 } from "../web/model";
 
@@ -148,5 +148,22 @@ describe("more like this", () => {
     const out = mostSimilar([ref, term({ term: "far", age: 30 }), term({ term: "near", age: 4 }), term({ term: "empty", entrants: 0 })], ref);
     expect(out.map((t) => t.term)).toEqual(["near", "far"]);
     expect(out[0].match).toBeGreaterThan(out[1].match);
+  });
+});
+
+describe("paging", () => {
+  test("pages cover every row once", () => {
+    expect(pageOf(60, 0, 25)).toEqual({ page: 0, pages: 3, from: 0, to: 25 });
+    expect(pageOf(60, 2, 25)).toEqual({ page: 2, pages: 3, from: 50, to: 60 });
+  });
+
+  test("a page past the end, before the start or not a number lands on a real page", () => {
+    expect(pageOf(60, 9, 25).page).toBe(2);
+    expect(pageOf(60, -1, 25).page).toBe(0);
+    expect(pageOf(60, NaN, 25).page).toBe(0);
+  });
+
+  test("no rows is one empty page", () => {
+    expect(pageOf(0, 0, 25)).toEqual({ page: 0, pages: 1, from: 0, to: 0 });
   });
 });
