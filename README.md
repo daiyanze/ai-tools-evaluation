@@ -50,6 +50,7 @@ A weekly look sees a wave too late. Nichedawn looks every morning and tells you 
 - **Prototype prompt.** One button on every brief copies a prompt for a coding agent (Claude Code, Cursor, …) with the term, the rivals and the limits that keep a new extension reviewable.
 - **Wins** at `/wins`. Extensions built from a term found here, with their users day by day.
 - **Openings.** A term is flagged when its biggest extension left the store, has had no update for a year, or is rated under 3.5.
+- **Track record** at `/record`. Every term the scan flagged, with its leader's users 7, 30 and 90 days later, hits and misses alike, and a table of what entrants got by how late they launched. Nothing on it is picked by hand.
 - **This week** at `/week`. The last seven days on one page: new GO and WATCH terms, the leaders that grew most, the openings.
 - **Publishers** at `/devs`. Who is behind the new extensions, and who launches in bulk.
 - **Alerts.** An Atom feed at `/feed.xml`, plus an optional daily Slack message and e-mail, for terms that became GO or WATCH and for new openings.
@@ -176,6 +177,7 @@ CI ([`ci.yml`](.github/workflows/ci.yml)) runs the typecheck, the tests and the 
 │   ├── extra.ts          the optional extra data source
 │   ├── gaps.ts           openings: delisted or stale leaders
 │   ├── brief.ts          the term brief and the prototype prompt
+│   ├── record.ts         days left, follow-up readings, track record
 │   ├── weekly.ts         the week in one page
 │   ├── devs.ts           publishers and bulk launchers
 │   ├── alerts.ts         what is new on a day; feed, Slack and e-mail text
@@ -249,6 +251,7 @@ Three signals, written to `runs/<day>/gaps.json` and shown on the day page:
 
 The build writes two more files from the data directory:
 
+- `data/record.json` and `data/index/payoff.json` ([`src/record.ts`](src/record.ts)): the track record. A term is listed from the first day it was GO or WATCH; the scan checks it again once it is 7, 30 and 90 days past that day (at most 60 such terms a day), and the record keeps the leader's users at each point. The payoff table groups the entrants of today's waves by how many days after the first one they launched. The same file works out the days left on a term page: until the first launch is 14 days old, or until the leader reaches 1,000 users at its current pace, whichever is sooner. `/record` shows it; the MCP tool `get_record` returns it.
 - `data/weekly.json` ([`src/weekly.ts`](src/weekly.ts)): over the seven days up to the latest scan, the terms that became GO or WATCH (one line per term), the 15 terms whose leader gained most users (terms held by a 10,000+ extension are left out), and the openings. `/week` shows it; the MCP tool `get_week` returns it.
 - `data/devs.json` ([`src/devs.ts`](src/devs.ts)): publishers with two or more extensions in the catalog. A publisher with `DEVS.bulkLaunches` (5) or more launches in `DEVS.days` (30) and a median under `DEVS.bulkMedianUsers` (20) users is marked as launching in bulk. Only the publisher's id and display name are kept. `/devs` lists them and `/dev?id=` shows one; the brief links each rival's publisher.
 
@@ -264,7 +267,7 @@ The deploy job sends both once a day after the pages are up. Set the variable `S
 
 ### MCP
 
-`POST /mcp` is an MCP server over HTTP with seven tools: `list_days`, `get_day`, `get_term`, `get_brief`, `get_week`, `get_alerts` and `check_term`. Send the password as `Authorization: Bearer <password>`:
+`POST /mcp` is an MCP server over HTTP with eight tools: `list_days`, `get_day`, `get_term`, `get_brief`, `get_week`, `get_record`, `get_alerts` and `check_term`. Send the password as `Authorization: Bearer <password>`:
 
 ```sh
 claude mcp add --transport http nichedawn https://<your-worker>/mcp --header "Authorization: Bearer <password>"

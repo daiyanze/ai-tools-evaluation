@@ -4,6 +4,7 @@
  * writes these fields itself. No DOM in this file, so the rules can be tested.
  */
 import { HOSTS, JUDGE as J } from "../src/config";
+import { daysLeft as clock } from "../src/record";
 
 export const STATUSES = ["New", "Heating", "Crowded", "Taken", "Suspected spam", "Dormant"] as const;
 export type Status = (typeof STATUSES)[number];
@@ -125,7 +126,7 @@ export function markMoves(today: Term[], previous: Term[] | null): Term[] {
 // ---------------------------------------------------------------- in plain words
 
 /** Days left before the scan's rules call a term late; 0 when it already is, null when nobody has entered. */
-export const daysLeft = (t: Pick<Term, "age" | "entrants">) => (t.entrants > 0 ? Math.max(0, J.lateDays - t.age) : null);
+export const daysLeft = (t: Pick<Term, "age" | "entrants" | "pace" | "leaderUsers">) => (t.entrants > 0 ? clock(t.age, t.leaderUsers, t.pace).days : null);
 
 const plural = (n: number, one: string, many = one + "s") => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 

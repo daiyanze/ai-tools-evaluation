@@ -22,7 +22,8 @@ export function briefHtml(b: Brief, { esc, fmt }: H): string {
   return `<div class="card term"><h3><span class="chipst v-${b.verdict.toLowerCase()}"><i></i>${b.verdict}</span>${esc(b.term)}
 <span class="meta">score ${b.score} · <a href="https://chromewebstore.google.com/search/${q(b.term)}">store search</a> · <a href="/trends?t=${q(b.term)}">trend</a></span></h3>
 <p class="why">${esc(b.reasons)}</p>
-${b.days_left !== null ? `<div class="window${b.days_left ? "" : " shut"}"><div class="wbar" role="img" aria-label="${b.days_left} of ${J.lateDays} days left"><i style="width:${(100 * b.days_left) / J.lateDays}%"></i></div><p><b>${b.days_left ? `${b.days_left} day(s) left` : "Window closed"}</b></p></div>` : ""}
+${b.days_left !== null ? `<div class="window${b.days_left ? "" : " shut"}"><div class="wbar" role="img" aria-label="${b.days_left} of ${J.lateDays} days left"><i style="width:${(100 * b.days_left) / J.lateDays}%"></i></div><p><b>${b.days_left ? `${b.days_left} day(s) left` : "Window closed"}</b>
+<span class="meta">${b.days_left ? (b.closes_by === "leader" ? `at its pace the leader passes ${fmt(J.lateLeader)} users by then` : `until the first launch is ${J.lateDays} days old`) : ""} · <a href="/record">why timing decides</a></span></p></div>` : ""}
 <p class="acts"><button type="button" class="primary copyp">Copy prompt</button><button type="button" class="kit" title="A folder Chrome can load as it is: manifest, empty popup, the prompt and a listing draft">Starter kit (.zip)</button><span class="meta small copied" aria-live="polite"></span></p></div>
 <div class="grid2"><div><h2>Timing</h2><div class="card"><p>${esc(when)}</p>
 ${b.host ? `<p class="meta">About <b>${esc(b.host)}</b>${b.category ? ` · category ${esc(b.category)}` : ""}</p>` : b.category ? `<p class="meta">Category ${esc(b.category)}</p>` : ""}</div></div>

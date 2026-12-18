@@ -10,6 +10,7 @@ import { feedAlerts } from "../src/alerts";
 import { csv } from "../src/csv";
 import { devIndex } from "../src/devs";
 import { nameShards } from "../src/names";
+import { record } from "../src/record";
 import { weekly } from "../src/weekly";
 import { parseSnapshot } from "../src/pipeline";
 import type { CatalogItem, DayData, TermIndex } from "../src/types";
@@ -45,6 +46,7 @@ if (existsSync(join(data, "index"))) {
   const catalog = new Map(Object.entries(await read<Record<string, CatalogItem>>("catalog/items.json", {})));
   const termIndex = await read<TermIndex>("index/terms.json", {});
   await Bun.write("public/data/weekly.json", JSON.stringify(weekly(dayData, termIndex)));
+  await Bun.write("public/data/record.json", JSON.stringify(record(termIndex, dayData[dayData.length - 1]?.day ?? "")));
   await Bun.write("public/data/devs.json", JSON.stringify(devIndex(catalog.values(), Date.now() / 1000)));
   const shards = nameShards(snap, catalog);
   for (const [k, text] of shards.entries()) await Bun.write(`public/data/names/${k}.txt`, text);
@@ -57,6 +59,7 @@ if (existsSync(join(data, "index"))) {
   await Bun.write("public/data/index/terms.json", "{}");
   await Bun.write("public/data/feed.json", "[]");
   await Bun.write("public/data/weekly.json", "null");
+  await Bun.write("public/data/record.json", "null");
   await Bun.write("public/data/devs.json", "[]");
   await Bun.write("public/data/names/index.json", JSON.stringify({ day: "", shards: 0 }));
   console.log(`data: none found in ${data}`);

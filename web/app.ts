@@ -10,7 +10,7 @@ import { help } from "./ui";
 import { pager } from "./pager";
 import { termPage, winsPage } from "./brief";
 import { checkPage, exportPage, gapsBlock } from "./extras";
-import { devPage, devsPage, weekPage } from "./more";
+import { devPage, devsPage, recordPage, weekPage } from "./more";
 import { termsPage } from "./terms";
 
 type Days = Record<string, DayMeta>;
@@ -384,6 +384,7 @@ async function route() {
     else if (p === "/devs") await devsPage({ app, esc, fmt, bindTips, loadJson: load });
     else if (p === "/dev") await devPage({ app, esc, fmt, bindTips, loadJson: load });
     else if (p === "/week") await weekPage({ app, esc, fmt, bindTips, loadJson: load });
+    else if (p === "/record") await recordPage({ app, esc, fmt, bindTips, loadJson: load });
     else if (p === "/check") await checkPage({ app, esc, fmt, bindTips, loadJson: load });
     else if (p === "/export") await exportPage({ app, esc, fmt, bindTips, loadJson: load });
     else if (p === "/stats") await overview();
@@ -402,7 +403,7 @@ function go(href: string) {
 document.addEventListener("click", (e) => {
   const a = (e.target as Element).closest("a");
   if (!a || a.origin !== location.origin || a.target || e.metaKey || e.ctrlKey || e.shiftKey) return;
-  if (!/^\/($|day\/|trends|terms?|check|export|wins|devs?|week|stats)/.test(a.pathname)) return;
+  if (!/^\/($|day\/|trends|terms?|check|export|wins|devs?|week|record|stats)/.test(a.pathname)) return;
   e.preventDefault();
   go(a.pathname + a.search);
 });

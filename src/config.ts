@@ -27,7 +27,7 @@ export const SCAN = {
   retries: 10, // tries per request (2026-12-17 Grant: max 10, 30 s apart)
   retryDelayMs: 30_000,
   keepRunsDays: 30,
-  trendDays: 90,
+  trendDays: 100, // history kept per term; must cover the last RECORD checkpoint
 };
 
 /** Verdict thresholds (see judge.ts for where each one comes from). */
@@ -48,6 +48,16 @@ export const JUDGE = {
 /** Openings (see gaps.ts): the biggest extension of a term must have this many users; "stale" is this long without
  * an update; "low rating" is a rating under lowRating from at least minRatings ratings. */
 export const GAP = { minUsers: 1000, staleDays: 365, lowRating: 3.5, minRatings: 10 };
+
+/** The track record (see record.ts): flagged terms are checked again at these ages (days), at most
+ * followUpsPerDay a day; the payoff table counts only waves and entrants at least settledDays old. */
+export const RECORD = {
+  checkpoints: [7, 30, 90],
+  graceDays: 7,
+  followUpsPerDay: 60,
+  settledDays: 7,
+  lagBands: [[0, 1], [2, 4], [5, 14], [15, null]] as [number, number | null][],
+};
 
 /** Publishers (see devs.ts): the window for "recent", and what counts as launching in bulk. */
 export const DEVS = { days: 30, bulkLaunches: 5, bulkMedianUsers: 20 };

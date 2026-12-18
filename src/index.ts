@@ -112,6 +112,8 @@ function tools(env: Env, origin: string, ctx?: ExecutionContext): Tool[] {
       } },
     { name: "get_week", description: "The last 7 days in one answer: terms that became GO or WATCH, the terms whose leader gained most users, and the openings.",
       inputSchema: { type: "object", properties: {} }, run: () => json<unknown>(env, origin, "/data/weekly.json", null) },
+    { name: "get_record", description: "The track record: every term the scan flagged GO or WATCH with its leader's users 7, 30 and 90 days later, and what entrants got by how late they launched.",
+      inputSchema: { type: "object", properties: {} }, run: async () => ({ record: await json<unknown>(env, origin, "/data/record.json", null), payoff: await json<unknown>(env, origin, "/data/index/payoff.json", null) }) },
     { name: "get_alerts", description: "What changed in the last 30 days: terms that became GO or WATCH, and new openings.",
       inputSchema: { type: "object", properties: {} }, run: () => json<Alert[]>(env, origin, "/data/feed.json", []) },
     { name: "check_term", description: "Judge any term now with the scan's rules: verdict, score, reasons and the biggest extensions that have the term in their name.",
