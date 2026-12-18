@@ -8,6 +8,7 @@ import {
   apply, applyBase, brushText, fromQuery, inBrush, markMoves, mostSimilar, noFilters, STATUSES, SWEET_SPOT, termsFromCsv, toQuery,
   type Brush, type Filters, type Status, type Term,
 } from "./model";
+import { pager } from "./pager";
 
 export interface Ctx {
   app: HTMLElement;
@@ -84,11 +85,11 @@ export async function termsPage(c: Ctx) {
       ["entrants", "entrants", true], ["leaderUsers", "leader users", true], ["pace", "per day", true]];
     const sorted = [...rows].sort((a, b) => { const A = a[sortKey]!, B = b[sortKey]!; return (A < B ? -1 : A > B ? 1 : 0) * dir || b.score - a.score; });
     body.innerHTML = `<div class="card scroll"><table class="terms"><thead><tr>${cols.map(([k, n, numeric]) =>
-      `<th class="sort${numeric ? " n" : ""}" data-k="${k}" aria-sort="${sortKey === k ? (dir > 0 ? "ascending" : "descending") : "none"}">${n}</th>`).join("")}</tr></thead><tbody>
-${sorted.slice(0, 300).map((t) => `<tr><td><div class="tname">${termLink(t)}${t.moved ? `<span class="moved">${esc(t.moved)}</span>` : ""}</div><div class="meta small">${esc(t.leader || t.reasons)}</div></td>
+      `<th class="sort${numeric ? " n" : ""}" data-k="${k}" aria-sort="${sortKey === k ? (dir > 0 ? "ascending" : "descending") : "none"}">${n}</th>`).join("")}</tr></thead><tbody id="ttb"></tbody></table><div id="ttp"></div>
+${sorted.length ? "" : "<p class='meta'>No term passes these filters.</p>"}</div>`;
+    pager($("ttb"), $("ttp")).set(sorted.map((t) => `<tr><td><div class="tname">${termLink(t)}${t.moved ? `<span class="moved">${esc(t.moved)}</span>` : ""}</div><div class="meta small">${esc(t.leader || t.reasons)}</div></td>
 <td>${chip(t.status)}</td><td class="n">${meter(t.score)}<b class="mono">${t.score}</b></td><td class="n mono">${t.entrants ? t.age + " d" : "–"}</td><td class="n mono">${t.entrants}</td>
-<td class="n mono">${fmt(t.leaderUsers)}</td><td class="n mono up">${t.pace ? "+" + fmt(t.pace) : "–"}</td></tr>`).join("")}</tbody></table>
-${sorted.length > 300 ? `<p class="meta">Showing the first 300 of ${sorted.length}.</p>` : ""}${sorted.length ? "" : "<p class='meta'>No term passes these filters.</p>"}</div>`;
+<td class="n mono">${fmt(t.leaderUsers)}</td><td class="n mono up">${t.pace ? "+" + fmt(t.pace) : "–"}</td></tr>`));
     body.querySelectorAll<HTMLElement>("th.sort").forEach((th) => (th.onclick = () => {
       const k = th.dataset.k as keyof Term;
       dir = sortKey === k ? -dir : k === "term" || k === "status" ? 1 : -1;
