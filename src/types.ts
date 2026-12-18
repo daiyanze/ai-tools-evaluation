@@ -9,6 +9,8 @@ export interface Item {
   cat: string | null;
   users: number | null;
   created: number | null;
+  /** last update of the listing, seconds since the epoch (detail pages only) */
+  updated?: number | null;
 }
 
 /** One extension counted for a term, as the checks keep it. */
@@ -89,6 +91,20 @@ export interface Evidence {
   /** terms with more name matches than SCAN.matchCap (only the cap was read) */
   capped: Record<string, number>;
   items: Record<string, Item>;
+  /** extensions that left the store since the previous snapshot and that the catalog knew (GAP.minUsers+ users) */
+  gone?: Item[];
+}
+
+/** An opening next to a term: its biggest extension left the store, or has not been updated for a long time. */
+export interface Gap {
+  kind: "delisted" | "stale";
+  /** "" when a delisted extension matches no term checked today */
+  term: string;
+  id: string;
+  name: string;
+  users: number;
+  /** stale: days since the last update */
+  days: number | null;
 }
 
 export interface DayMeta {
@@ -104,6 +120,7 @@ export interface DayData {
   cats: [string, number][];
   verdicts: Verdict[]; // GO and WATCH, plus the 30 best SKIPs for context
   entrants: Record<string, { name: string; users: number; age: number }[]>;
+  gaps?: Gap[];
 }
 /** index/terms.json: term -> day -> [entrants, users of entrants, leader users, 10k+ on page 1, verdict letter, score]. */
 export type TermIndex = Record<string, Record<string, [number, number, number, number, string, number]>>;

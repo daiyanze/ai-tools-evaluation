@@ -1,23 +1,39 @@
 /**
- * Cloudflare Worker: serves the result site only. The scan runs elsewhere (`bun run scan`, daily in
+ * Cloudflare Worker: serves the result site. The scan runs elsewhere (`bun run scan`, daily in
  * GitHub Actions); the deploy copies its data into public/data/ and uploads it with the pages.
- * Every request needs the password (HTTP Basic, any user name, secret VIEW_PASSWORD).
+ * Every request needs the password (secret VIEW_PASSWORD): HTTP Basic with any user name, or
+ * "Authorization: Bearer <password>" for clients that cannot do Basic (MCP clients, scripts).
+ *
+ * Besides the files: /api/check?term= (the instant check, live.ts), /feed.xml (alerts, alerts.ts)
+ * and /mcp (mcp.ts).
  */
+import { atom, type Alert } from "./alerts";
+import { CHECK, SCAN, USER_AGENT } from "./config";
+import { parseItems } from "./cws";
+import { checkTerm, CheckError, cleanTerm, type CheckDeps, type CheckResult } from "./live";
+import { handleMcp, type Tool } from "./mcp";
+import { parseNames } from "./names";
+import type { DayData, DayMeta, Item, TermIndex } from "./types";
+
 export interface Env {
   ASSETS: Fetcher;
   VIEW_PASSWORD?: string;
+  /** "off": the instant check reads no store pages and answers from the catalog only */
+  LIVE_CHECK?: string;
 }
 
 function authorized(req: Request, env: Env) {
   if (!env.VIEW_PASSWORD) return false;
   const h = req.headers.get("Authorization") ?? "";
-  if (!h.startsWith("Basic ")) return false;
   let given = "";
-  try {
-    given = atob(h.slice(6)).split(":").slice(1).join(":");
-  } catch {
-    return false;
-  }
+  if (h.startsWith("Bearer ")) given = h.slice(7).trim();
+  else if (h.startsWith("Basic ")) {
+    try {
+      given = atob(h.slice(6)).split(":").slice(1).join(":");
+    } catch {
+      return false;
+    }
+  } else return false;
   const a = new TextEncoder().encode(given), b = new TextEncoder().encode(env.VIEW_PASSWORD);
   if (a.length !== b.length) return false;
   let d = 0;
@@ -25,17 +41,91 @@ function authorized(req: Request, env: Env) {
   return d === 0;
 }
 
+/** A data file the build wrote, or null when it is not there (the assets answer a missing file with the app shell). */
+async function file(env: Env, origin: string, path: string): Promise<Response | null> {
+  const r = await env.ASSETS.fetch(new Request(origin + path));
+  return r.ok && !(r.headers.get("Content-Type") ?? "").startsWith("text/html") ? r : null;
+}
+const json = async <T>(env: Env, origin: string, path: string, fallback: T): Promise<T> => ((await (await file(env, origin, path))?.json()) as T) ?? fallback;
+
+async function detail(id: string): Promise<Item | null> {
+  const r = await fetch(`${SCAN.storeBase}/detail/x/${id}?hl=en`, { headers: { "User-Agent": USER_AGENT, "Accept-Language": "en-US" }, signal: AbortSignal.timeout(10_000) });
+  if (!r.ok) return null;
+  const x = parseItems(await r.text()).get(id);
+  return x ? { ...x, desc: null } : null; // names only, as in the daily scan
+}
+
+async function check(raw: string, env: Env, origin: string, ctx?: ExecutionContext): Promise<CheckResult> {
+  const term = cleanTerm(raw);
+  const index = await json<{ day: string; shards: number }>(env, origin, "/data/names/index.json", { day: "", shards: 0 });
+  // one answer per term and name list: the store is asked once a day at most
+  const key = new Request(`${origin}/api/check?term=${encodeURIComponent(term)}&day=${index.day}&live=${env.LIVE_CHECK ?? "on"}`);
+  const hit = await caches.default.match(key);
+  if (hit) return hit.json();
+  const deps: CheckDeps = {
+    now: Date.now() / 1000,
+    detail: env.LIVE_CHECK === "off" ? undefined : detail,
+    async names() {
+      const parts = await Promise.all(Array.from({ length: index.shards }, async (_, k) => (await file(env, origin, `/data/names/${k}.txt`))?.text() ?? ""));
+      return { day: index.day, rows: parts.flatMap(parseNames) };
+    },
+  };
+  const out = await checkTerm(term, deps);
+  const save = caches.default.put(key, Response.json(out, { headers: { "Cache-Control": `max-age=${CHECK.cacheSeconds}` } }));
+  if (ctx) ctx.waitUntil(save);
+  else await save;
+  return out;
+}
+
+function tools(env: Env, origin: string, ctx?: ExecutionContext): Tool[] {
+  const days = () => json<Record<string, DayMeta>>(env, origin, "/data/index/days.json", {});
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
+  const term = { type: "string", description: "A search term, e.g. \"claude export\"" };
+  return [
+    { name: "list_days", description: "The scanned days with their counts (new extensions, terms checked, GO, WATCH, top term).",
+      inputSchema: { type: "object", properties: {} }, run: days },
+    { name: "get_day", description: "One day's GO and WATCH terms with reasons and entrants, plus the day's openings (delisted or stale leaders). Defaults to the latest day.",
+      inputSchema: { type: "object", properties: { day: { type: "string", description: "YYYY-MM-DD" } } },
+      async run(a) {
+        const day = str(a.day) || Object.keys(await days()).sort().pop() || "";
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error("No such day.");
+        const d = await json<DayData | null>(env, origin, `/data/runs/${day}/day.json`, null);
+        if (!d) throw new Error(`No scan for ${day}.`);
+        return { ...d, verdicts: d.verdicts.filter((v) => v.verdict !== "SKIP") };
+      } },
+    { name: "get_term", description: "The history of a term the scan has checked: per day, the number of new entrants, their users, the leader's users, extensions with 10k+ users, verdict and score.",
+      inputSchema: { type: "object", properties: { term }, required: ["term"] },
+      async run(a) {
+        const byDay = (await json<TermIndex>(env, origin, "/data/index/terms.json", {}))[str(a.term).toLowerCase().trim()];
+        if (!byDay) throw new Error("The scan has not checked this term. Use check_term.");
+        return Object.entries(byDay).sort().map(([day, [entrants, users, leader_users, n_10k_plus, v, score]]) =>
+          ({ day, entrants, users, leader_users, n_10k_plus, verdict: { G: "GO", W: "WATCH", S: "SKIP" }[v] ?? v, score }));
+      } },
+    { name: "get_alerts", description: "What changed in the last 30 days: terms that became GO or WATCH, and new openings.",
+      inputSchema: { type: "object", properties: {} }, run: () => json<Alert[]>(env, origin, "/data/feed.json", []) },
+    { name: "check_term", description: "Judge any term now with the scan's rules: verdict, score, reasons and the biggest extensions that have the term in their name.",
+      inputSchema: { type: "object", properties: { term }, required: ["term"] }, run: (a) => check(str(a.term), env, origin, ctx) },
+  ];
+}
+
 export default {
-  async fetch(req: Request, env: Env): Promise<Response> {
+  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     if (!authorized(req, env))
       return new Response("Password required", { status: 401, headers: { "WWW-Authenticate": 'Basic realm="nichedawn"' } });
     const url = new URL(req.url);
-    // a missing data file is a 404, not the app shell
-    if (url.pathname.startsWith("/data/")) {
-      const r = await env.ASSETS.fetch(req);
-      if ((r.headers.get("Content-Type") ?? "").startsWith("text/html")) return new Response("Not found", { status: 404 });
-      return r;
+    if (url.pathname === "/api/check") {
+      try {
+        return Response.json(await check(url.searchParams.get("term") ?? "", env, url.origin, ctx));
+      } catch (e) {
+        if (e instanceof CheckError) return Response.json({ error: e.message }, { status: 400 });
+        throw e;
+      }
     }
+    if (url.pathname === "/mcp") return handleMcp(req, tools(env, url.origin, ctx));
+    if (url.pathname === "/feed.xml")
+      return new Response(atom(await json<Alert[]>(env, url.origin, "/data/feed.json", []), url.origin), { headers: { "Content-Type": "application/atom+xml; charset=utf-8" } });
+    // a missing data file is a 404, not the app shell
+    if (url.pathname.startsWith("/data/")) return (await file(env, url.origin, url.pathname)) ?? new Response("Not found", { status: 404 });
     return env.ASSETS.fetch(req);
   },
 } satisfies ExportedHandler<Env>;

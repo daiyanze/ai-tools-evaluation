@@ -5,7 +5,7 @@
  *   bun run d1 [DATA_DIR] [--day YYYY-MM-DD] [--local]
  *
  * Remote needs CLOUDFLARE_API_TOKEN (with D1 Edit) and CLOUDFLARE_ACCOUNT_ID; the database is created on first use.
- * Tables: days, judged, report, new_items, entrants, and extra_items, which this script only creates:
+ * Tables: days, judged, report, new_items, entrants, gaps, and extra_items, which this script only creates:
  * another job may fill it and `bun run extra` reads it (see SCHEMA below and src/extra.ts).
  */
 import { mkdir } from "node:fs/promises";
@@ -29,6 +29,8 @@ CREATE TABLE IF NOT EXISTS new_items (day TEXT, id TEXT, name TEXT, users INTEGE
   category TEXT, created TEXT, site TEXT, PRIMARY KEY (day, id));
 CREATE TABLE IF NOT EXISTS entrants (day TEXT, term TEXT, rank INTEGER, name TEXT, users INTEGER, age_days INTEGER,
   PRIMARY KEY (day, term, rank));
+CREATE TABLE IF NOT EXISTS gaps (day TEXT, kind TEXT, term TEXT, id TEXT, name TEXT, users INTEGER, days INTEGER,
+  PRIMARY KEY (day, kind, term, id));
 CREATE TABLE IF NOT EXISTS extra_items (day TEXT, term TEXT, source TEXT, items TEXT, PRIMARY KEY (day, term, source));
 CREATE INDEX IF NOT EXISTS judged_term ON judged (term, day);
 CREATE INDEX IF NOT EXISTS new_items_id ON new_items (id);
@@ -57,7 +59,7 @@ export async function daySql(dataDir: string, day: string) {
   };
   const m = d.meta;
   const sql = [SCHEMA];
-  for (const t of ["days", "judged", "report", "new_items", "entrants"]) sql.push(`DELETE FROM ${t} WHERE day = ${lit(day)};`);
+  for (const t of ["days", "judged", "report", "new_items", "entrants", "gaps"]) sql.push(`DELETE FROM ${t} WHERE day = ${lit(day)};`);
   sql.push(...inserts("days", ["day", "new", "gone", "ids", "fresh", "checked", "go", "watch", "skip", "top", "prev", "sweep_errors", "check_errors", "cats"],
     [[day, m.new, m.gone, m.ids, m.fresh, m.checked, m.go, m.watch, m.skip, m.top, m.prev, m.sweepErrors, m.checkErrors, JSON.stringify(d.cats)]]));
   // judged.csv: verdict,score,term,... -> term first in the table
@@ -69,6 +71,8 @@ export async function daySql(dataDir: string, day: string) {
     (await csvRows("new.csv")).map((r) => [day, r[0], r[1], num(r[2]), num(r[3]), num(r[4]), r[5], r[6], r[7]])));
   sql.push(...inserts("entrants", ["day", "term", "rank", "name", "users", "age_days"],
     Object.entries(d.entrants).flatMap(([t, es]) => es.map((e, i) => [day, t, i + 1, e.name, e.users, e.age]))));
+  sql.push(...inserts("gaps", ["day", "kind", "term", "id", "name", "users", "days"],
+    (d.gaps ?? []).map((g) => [day, g.kind, g.term || "-", g.id, g.name, g.users, g.days])));
   return sql.join("\n");
 }
 

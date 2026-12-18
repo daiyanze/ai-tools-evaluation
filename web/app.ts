@@ -1,10 +1,12 @@
 /**
- * The result site: overview (/), one day (/day/<day>), the terms explorer (/terms, in terms.ts) and keyword trends (/trends).
+ * The result site: overview (/), one day (/day/<day>), the terms explorer (/terms, in terms.ts), keyword trends (/trends),
+ * and the instant check (/check) and alerts-and-data page (/export), both in extras.ts.
  * Pages are drawn in the browser from small JSON files the scan wrote in advance, so the server only
  * hands out files. Charts are inline SVG; every value is also in a table, so nothing depends on hovering.
  */
 import type { DayData, DayMeta, TermIndex } from "../src/types";
 import { pager } from "./pager";
+import { checkPage, exportPage, gapsBlock } from "./extras";
 import { termsPage } from "./terms";
 
 type Days = Record<string, DayMeta>;
@@ -207,6 +209,7 @@ ${tiles([["", fmt(m.new), "new extensions since the last snapshot"], ["", fmt(m.
 <div class="grid2">${cards.join("") || "<p class='meta'>Nothing passed on this day.</p>"}</div>
 <div class="grid2"><div><h2>New extensions by category</h2><div class="card">${hbars(d.cats)}
 ${details("Table", ["category", "new"], d.cats.map(([c, n]) => [c, fmt(n)]), [1])}</div></div></div>
+${gapsBlock(d, { esc, fmt })}
 <h2>Verdicts</h2>
 <p class="sub">GO and WATCH, then the best 30 SKIPs. All terms: <a href="/data/runs/${day}/judged.csv">judged.csv</a> · <a href="/data/runs/${day}/report.csv">report.csv</a> · <a href="/data/runs/${day}/summary.md">summary.md</a> · <a href="/data/runs/${day}/new.csv">new extensions</a> · <a href="/data/runs/${day}/new.txt">new ids</a></p>
 <div class="card scroll"><table><thead><tr><th>verdict</th><th class="n">score</th><th>term</th><th>why</th><th>leader (users, days)</th></tr></thead><tbody id="vtb"></tbody></table><div id="vtp"></div></div>`;
@@ -373,6 +376,8 @@ async function route() {
     if (m) await dayPage(m[1]);
     else if (p === "/terms") await termsPage({ app, esc, fmt, bindTips, loadJson: load });
     else if (p === "/trends") await trends();
+    else if (p === "/check") await checkPage({ app, esc, fmt, bindTips, loadJson: load });
+    else if (p === "/export") await exportPage({ app, esc, fmt, bindTips, loadJson: load });
     else await overview();
   } catch (e) {
     app.innerHTML = `<p class="err">Could not load the data: ${esc(e)}</p>`;
@@ -388,7 +393,7 @@ function go(href: string) {
 document.addEventListener("click", (e) => {
   const a = (e.target as Element).closest("a");
   if (!a || a.origin !== location.origin || a.target || e.metaKey || e.ctrlKey || e.shiftKey) return;
-  if (!/^\/($|day\/|trends|terms)/.test(a.pathname)) return;
+  if (!/^\/($|day\/|trends|terms|check|export)/.test(a.pathname)) return;
   e.preventDefault();
   go(a.pathname + a.search);
 });

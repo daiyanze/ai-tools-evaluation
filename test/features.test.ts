@@ -1,0 +1,119 @@
+// Openings, alerts, the name list, the instant check and the MCP endpoint: all without network.
+import { describe, expect, test } from "bun:test";
+import { atom, dayAlerts, emailBody, feedAlerts, slackBody } from "../src/alerts";
+import { stat } from "../src/check";
+import { GAP } from "../src/config";
+import { parseItems } from "../src/cws";
+import { findGaps } from "../src/gaps";
+import { checkTerm, cleanTerm, CheckError } from "../src/live";
+import { handleMcp, type Tool } from "../src/mcp";
+import { nameShards, parseNames } from "../src/names";
+import { stats } from "../src/pipeline";
+import type { CatalogItem, DayData, Evidence, Item, Verdict } from "../src/types";
+
+const id = (c: string) => c.repeat(32);
+const NOW = 1_800_000_000, DAY = 86400;
+const item = (c: string, name: string, users: number, ageDays: number, updatedDays?: number): Item =>
+  ({ id: id(c), name, users, created: NOW - ageDays * DAY, site: `${c}.example.com`, cat: null, rating: null, nr: null,
+    ...(updatedDays === undefined ? {} : { updated: NOW - updatedDays * DAY }) });
+const base = { new: 0, gone: 0, ids: 0, fresh: 0, prev: "", sweepErrors: 0, checkErrors: 0 };
+
+describe("detail pages", () => {
+  test("the update date sits next to the page's own record", () => {
+    const rec = (i: string, name: string) => [i, "icon", name, 4.5, 10, "img", "desc", "https://x.example", 1, null, null, ["productivity/tools"], 1, null, 1200, 1, "img", [NOW - 30 * DAY, 0]];
+    const page = [[rec(id("a"), "Tab Sorter"), null, null, null, null, [], "long", [], 1, 1, [], null, null, "1.2.0", [NOW - 3 * DAY, 0], "1MiB", [], null, null, null, null, 1, [rec(id("b"), "Related")]]];
+    const html = `<script>AF_initDataCallback({key: 'ds:0', hash: '1', data:${JSON.stringify(page)}, sideChannel: {}});</script>`;
+    const got = parseItems(html);
+    expect(got.get(id("a"))).toMatchObject({ name: "Tab Sorter", users: 1200, updated: NOW - 3 * DAY });
+    expect(got.get(id("b"))?.updated).toBeUndefined();
+  });
+});
+
+describe("openings", () => {
+  const ev: Evidence = {
+    day: "2026-12-19", now: NOW, base, cats: [], terms: ["tab sorter", "muse export"], capped: {},
+    match: { "tab sorter": [id("a"), id("b")], "muse export": [id("c")] },
+    items: { [id("a")]: item("a", "Tab Sorter Pro", 8000, 900, GAP.staleDays + 40), [id("b")]: item("b", "Tab Sorter Lite", 50, 3, 1), [id("c")]: item("c", "Muse Export", 2000, 20, 2) },
+    gone: [item("d", "Muse Export to PDF", 4000, 60), item("e", "Unrelated Thing", 1500, 300)],
+  };
+  const gaps = findGaps(ev, stats(ev));
+  test("a big leader with no update for a year is stale", () => {
+    expect(gaps.filter((g) => g.kind === "stale")).toEqual([{ kind: "stale", term: "tab sorter", id: id("a"), name: "Tab Sorter Pro", users: 8000, days: GAP.staleDays + 40 }]);
+  });
+  test("a delisted extension is tied to the terms in its name, or listed alone", () => {
+    expect(gaps.filter((g) => g.kind === "delisted").map((g) => [g.term, g.name])).toEqual([["muse export", "Muse Export to PDF"], ["", "Unrelated Thing"]]);
+  });
+  test("a small or recently updated leader is not an opening", () => {
+    const s = stat("muse export", [ev.items[id("c")]], NOW);
+    expect(findGaps({ ...ev, gone: [], terms: ["muse export"] }, [s])).toEqual([]);
+  });
+});
+
+describe("alerts", () => {
+  const v = (term: string, verdict: Verdict["verdict"], score = 50): Verdict => ({ verdict, score, term, reasons: `why ${term}`, wave_days: 1, newest_days: 0,
+    entrants: 2, leader: "", leader_pace: 0, best_follower_pace: 0, max_users_relevant: 0, n_10k_plus: 0 });
+  const day = (d: string, verdicts: Verdict[], gaps: DayData["gaps"] = []): DayData => ({ day: d, meta: { ...base, checked: 0, go: 0, watch: 0, skip: 0, top: "" }, cats: [], verdicts, entrants: {}, gaps });
+  const gap = { kind: "delisted" as const, term: "x <tool>", id: id("d"), name: "X & Tool", users: 4000, days: null };
+  const d1 = day("2026-12-18", [v("a", "WATCH"), v("b", "GO"), v("c", "SKIP")]);
+  const d2 = day("2026-12-19", [v("a", "GO"), v("b", "WATCH"), v("c", "SKIP"), v("d", "WATCH")], [gap]);
+  test("only what is new or upgraded", () => {
+    expect(dayAlerts(d2, d1).map((a) => [a.kind, a.term])).toEqual([["GO", "a"], ["WATCH", "d"], ["delisted", "x <tool>"]]);
+    expect(dayAlerts(d2, d2)).toEqual([]);
+    expect(feedAlerts([d1, d2]).map((a) => a.day)).toEqual(["2026-12-19", "2026-12-19", "2026-12-19", "2026-12-18", "2026-12-18"]);
+  });
+  test("feed, Slack and e-mail escape what they show", () => {
+    const alerts = dayAlerts(d2, d1);
+    const xml = atom(alerts, "https://n.example");
+    expect(xml).toContain("<title>Delisted: x &lt;tool&gt;</title>");
+    expect(xml).toContain('href="https://n.example/trends?t=d"');
+    expect(xml).not.toContain("X & Tool");
+    expect(slackBody("2026-12-19", alerts, "https://n.example").text).toContain("<https://n.example/trends?t=a|a>");
+    const m = emailBody("2026-12-19", alerts);
+    expect(m.subject).toBe("Nichedawn 2026-12-19: 3 new (GO: a)");
+    expect(m.html).toContain("X &amp; Tool");
+  });
+});
+
+describe("instant check", () => {
+  const cat = (x: Item, read: string): CatalogItem => ({ ...x, seen: read, read });
+  const snap = new Map([[id("a"), "muse-export"], [id("b"), "export-for-muse-chats-to-"], [id("c"), "weather"], [id("d"), "muse-export-old"]]);
+  const catalog = new Map([[id("a"), cat(item("a", "Muse\tExport", 900, 2, 1), "2026-12-19")], [id("d"), cat(item("d", "Muse Export Old", 30, 400), "2026-12-01")]]);
+  const rows = nameShards(snap, catalog, 2).flatMap(parseNames);
+  const names = async () => ({ day: "2026-12-19", rows });
+  test("the name list keeps ids, words and catalog numbers", () => {
+    expect(rows.map((r) => r.words)).toEqual(["muse export", "export for muse chats", "weather", "muse export old"]);
+    expect(rows[0].item).toMatchObject({ name: "Muse Export", users: 900, read: "2026-12-19" });
+    expect(rows[1].item).toBeUndefined();
+  });
+  test("reads only the pages it does not have from today", async () => {
+    const asked: string[] = [];
+    const r = await checkTerm(" Muse  EXPORT ", { names, now: NOW, detail: async (i) => { asked.push(i); return i === id("b") ? item("b", "Export for Muse chats to PDF", 150, 1) : null; } });
+    expect(asked.sort()).toEqual([id("b"), id("d")]);
+    expect(r).toMatchObject({ term: "muse export", matched: 3, counted: 3, read: 2, failed: 0, partial: false });
+    expect(r.verdict.verdict).toBe("GO");
+    expect(r.rows.map((x) => x.name)).toEqual(["Muse Export", "Export for Muse chats to PDF", "Muse Export Old"]);
+  });
+  test("without store access the verdict is marked as a first look", async () => {
+    const r = await checkTerm("muse export", { names, now: NOW });
+    expect(r).toMatchObject({ matched: 3, counted: 2, read: 0, partial: true });
+  });
+  test("terms that cannot be checked", () => {
+    expect(() => cleanTerm("?")).toThrow(CheckError);
+    expect(() => cleanTerm("a b c d e f g")).toThrow(CheckError);
+    expect(cleanTerm("GPT-6.1  usage")).toBe("gpt 6.1 usage");
+  });
+});
+
+describe("mcp", () => {
+  const tools: Tool[] = [{ name: "echo", description: "", inputSchema: { type: "object", properties: {} }, run: async (a) => { if (a.fail) throw new Error("nope"); return a; } }];
+  const call = async (body: unknown) => { const r = await handleMcp(new Request("https://n.example/mcp", { method: "POST", body: JSON.stringify(body) }), tools); return { status: r.status, body: r.status === 202 ? null : await r.json() as any }; };
+  test("initialize, list and call", async () => {
+    expect((await call({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-03-26" } })).body.result.protocolVersion).toBe("2025-03-26");
+    expect((await call({ jsonrpc: "2.0", method: "notifications/initialized" })).status).toBe(202);
+    expect((await call({ jsonrpc: "2.0", id: 2, method: "tools/list" })).body.result.tools).toEqual([{ name: "echo", description: "", inputSchema: { type: "object", properties: {} } }]);
+    expect((await call({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "echo", arguments: { x: 1 } } })).body.result.content[0].text).toBe('{"x":1}');
+    expect((await call({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "echo", arguments: { fail: true } } })).body.result.isError).toBe(true);
+    expect((await call({ jsonrpc: "2.0", id: 5, method: "nope" })).body.error.code).toBe(-32601);
+    expect((await handleMcp(new Request("https://n.example/mcp"), tools)).status).toBe(405);
+  });
+});

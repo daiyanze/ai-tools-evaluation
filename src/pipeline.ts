@@ -6,11 +6,12 @@
  *
  * Only two kinds of store page are read: the sitemap and extension detail pages.
  */
-import { SCAN, WATCH_TERMS } from "./config";
+import { GAP, SCAN, WATCH_TERMS } from "./config";
 import { csv, parseCsv } from "./csv";
 import { blobs, parseItems, shardEntries, shardUrls, slugName } from "./cws";
 import { entrants, stat, toks } from "./check";
 import { loadExtra } from "./extra";
+import { findGaps } from "./gaps";
 import { COLS, judgeAll } from "./judge";
 import { find, grams } from "./terms";
 import { getJson, putJson, type Store } from "./store";
@@ -43,7 +44,8 @@ export const today = () => new Date(Date.now() + 9 * 3600_000).toISOString().sli
 export const batches = (n: number, size: number) => Math.ceil(n / size);
 const tmp = (c: { run: string }, ...p: (string | number)[]) => ["tmp", c.run, ...p].join("/");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const SLIM = (x: Item): Item => ({ id: x.id, name: x.name, users: x.users, cat: x.cat, site: x.site, created: x.created, rating: x.rating, nr: x.nr });
+const SLIM = (x: Item): Item => ({ id: x.id, name: x.name, users: x.users, cat: x.cat, site: x.site, created: x.created, rating: x.rating, nr: x.nr,
+  ...(x.updated ? { updated: x.updated } : {}) });
 const CATALOG = "catalog/items.json";
 const iso = (t: number | null) => (t ? new Date(t * 1000).toISOString().slice(0, 10) : "");
 
@@ -161,15 +163,16 @@ export async function diff(c: Ctx, nShardBatches: number, prev: string) {
   const ids = [...cur.keys()].sort();
   await c.store.putText(`snap/${c.day}.txt`, ids.map((i) => `${i}\t${cur.get(i)}`).join("\n"));
   let neu: string[] = [];
-  let gone = 0;
+  const gone: string[] = [];
   const oldText = prev ? await c.store.getText(`snap/${prev}.txt`) : null;
   if (oldText) {
     const old = parseSnapshot(oldText);
     neu = ids.filter((i) => !old.has(i));
-    for (const i of old.keys()) if (!cur.has(i)) gone++;
+    for (const i of old.keys()) if (!cur.has(i)) gone.push(i);
   }
   await c.store.putText(tmp(c, "new.txt"), neu.join("\n"));
-  return { ids: ids.length, new: neu.length, gone };
+  await c.store.putText(tmp(c, "gone.txt"), gone.join("\n"));
+  return { ids: ids.length, new: neu.length, gone: gone.length };
 }
 
 /**
@@ -294,13 +297,22 @@ export async function evidence(c: Ctx, nDetails: number, nLookup: number, base: 
     throw new Error(`lookup: ${lookupErrors} of ${lookups + lookupErrors} detail pages failed (${firstError.msg ?? "no message"})`);
   const catalog = await loadCatalog(c.store);
   for (const v of read.values()) catalog.set(v.id, { ...v, seen: catalog.get(v.id)?.seen ?? c.day, read: c.day });
+  // what left the store today, as far as the catalog knew it (it leaves the catalog too)
+  const gone: Item[] = [];
+  for (const i of ((await c.store.getText(tmp(c, "gone.txt"))) ?? "").split("\n").filter(Boolean)) {
+    const x = catalog.get(i);
+    if (!x) continue;
+    if ((x.users ?? 0) >= GAP.minUsers) gone.push(SLIM(x));
+    catalog.delete(i);
+  }
   pruneCatalog(catalog, c.day, t.now);
   await putJson(c.store, CATALOG, Object.fromEntries([...catalog].sort((a, b) => (a[0] < b[0] ? -1 : 1))));
   const items: Record<string, Item> = {};
   for (const ids of Object.values(t.match)) for (const i of ids) if (read.has(i)) items[i] = read.get(i)!;
-  const ev: Evidence = { day: c.day, now: t.now, base: { ...base, sweepErrors: 0, checkErrors: lookupErrors }, cats, terms: t.terms, match: t.match, capped: t.capped, items };
+  const ev: Evidence = { day: c.day, now: t.now, base: { ...base, sweepErrors: 0, checkErrors: lookupErrors }, cats, terms: t.terms, match: t.match, capped: t.capped, items,
+    ...(gone.length ? { gone } : {}) };
   await putJson(c.store, `runs/${c.day}/evidence.json`, ev);
-  return { lookups, lookupErrors, catalog: catalog.size, items: Object.keys(items).length };
+  return { lookups, lookupErrors, catalog: catalog.size, items: Object.keys(items).length, gone: gone.length };
 }
 
 // ---------------------------------------------------------------- report
@@ -326,6 +338,7 @@ export async function report(c: Ctx) {
   const { cats } = ev;
   out.sort((a, b) => Number(a.big_rel > 0) - Number(b.big_rel > 0) || b.new_users - a.new_users);
   const verdicts = judgeAll(out);
+  const gaps = findGaps(ev, out);
   const go = verdicts.filter((v) => v.verdict === "GO");
   const watch = verdicts.filter((v) => v.verdict === "WATCH");
   const meta: DayMeta = { ...ev.base, checked: out.length, go: go.length, watch: watch.length,
@@ -359,7 +372,8 @@ export async function report(c: Ctx) {
     const s = byTerm.get(v.term);
     if (s) ents[v.term] = entrants(s).slice(0, 12).map((r) => ({ name: r.name.slice(0, 80), users: r.users, age: r.age! }));
   }
-  await putJson(st, R + "day.json", { day: c.day, meta, cats, verdicts: shown, entrants: ents } satisfies DayData);
+  await putJson(st, R + "gaps.json", gaps);
+  await putJson(st, R + "day.json", { day: c.day, meta, cats, verdicts: shown, entrants: ents, gaps } satisfies DayData);
 
   // indexes for the overview and the trends page
   const days = await getJson<Record<string, DayMeta>>(st, "index/days.json", {});

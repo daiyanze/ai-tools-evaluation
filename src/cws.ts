@@ -16,9 +16,12 @@ export function blobs(html: string): unknown[] {
   return out;
 }
 
+const isRecord = (o: unknown): boolean =>
+  Array.isArray(o) && o.length > 15 && typeof o[0] === "string" && ID.test(o[0]) && typeof o[2] === "string";
+
 function walk(o: unknown, acc: Map<string, Item>): void {
   if (!Array.isArray(o)) return;
-  if (o.length > 15 && typeof o[0] === "string" && ID.test(o[0]) && typeof o[2] === "string") {
+  if (isRecord(o)) {
     const c11 = o.length > 11 && Array.isArray(o[11]) && o[11].length ? o[11][0] : null;
     const c17 = o.length > 17 && Array.isArray(o[17]) && o[17].length ? o[17][0] : null;
     acc.set(o[0], {
@@ -35,6 +38,11 @@ function walk(o: unknown, acc: Map<string, Item>): void {
     return;
   }
   for (const x of o) walk(x, acc);
+  // a detail page wraps its own record: [record, …, version (13), [updated seconds, nanos] (14), …]
+  if (isRecord(o[0]) && Array.isArray(o[14]) && typeof o[14][0] === "number") {
+    const own = acc.get(o[0][0] as string);
+    if (own) own.updated = o[14][0];
+  }
 }
 
 /** Every extension record found in a page, by id. */

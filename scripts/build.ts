@@ -1,10 +1,16 @@
 /**
  * Bun is the bundler: the Worker into dist/, the web app into public/, and the scan's page data
- * (DATA_DIR, default ./data: index/*.json and runs/<day>/*) into public/data/. Wrangler uploads them as they are.
+ * (DATA_DIR, default ./data: index/*.json and runs/<day>/*) into public/data/, with the alert feed, the
+ * all-days CSV and the name list of the instant check written next to it. Wrangler uploads them as they are.
  */
 import { cp, mkdir, readdir, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { feedAlerts } from "../src/alerts";
+import { csv } from "../src/csv";
+import { nameShards } from "../src/names";
+import { parseSnapshot } from "../src/pipeline";
+import type { CatalogItem, DayData, TermIndex } from "../src/types";
 
 const data = process.env.DATA_DIR ?? "data";
 await rm("dist", { recursive: true, force: true });
@@ -23,10 +29,27 @@ if (existsSync(join(data, "index"))) {
   if (existsSync(join(data, "runs"))) await cp(join(data, "runs"), "public/data/runs", { recursive: true });
   const days = existsSync(join(data, "runs")) ? await readdir(join(data, "runs")) : [];
   console.log(`data: ${days.length} day(s) from ${data}`);
+
+  // alerts (the feed, /feed.xml), every term of every day as one CSV, and the name list of the instant check
+  const read = async <T>(f: string, fallback: T) => (existsSync(join(data, f)) ? (JSON.parse(await Bun.file(join(data, f)).text()) as T) : fallback);
+  const dayData = (await Promise.all(days.sort().map((d) => read<DayData | null>(`runs/${d}/day.json`, null)))).filter((d): d is DayData => !!d);
+  await Bun.write("public/data/feed.json", JSON.stringify(feedAlerts(dayData)));
+  const V: Record<string, string> = { G: "GO", W: "WATCH", S: "SKIP" };
+  const rows = Object.entries(await read<TermIndex>("index/terms.json", {})).flatMap(([t, byDay]) =>
+    Object.entries(byDay).sort().map(([d, [n, users, leader, big, v, score]]) => [t, d, n, users, leader, big, V[v] ?? v, score]));
+  await Bun.write("public/data/export/terms.csv", csv([["term", "day", "entrants", "entrant_users", "leader_users", "n_10k_plus", "verdict", "score"], ...rows] as unknown as string[][]));
+  const snapDay = existsSync(join(data, "snap/LATEST")) ? (await Bun.file(join(data, "snap/LATEST")).text()).trim() : "";
+  const snap = snapDay && existsSync(join(data, `snap/${snapDay}.txt`)) ? parseSnapshot(await Bun.file(join(data, `snap/${snapDay}.txt`)).text()) : new Map<string, string>();
+  const shards = nameShards(snap, new Map(Object.entries(await read<Record<string, CatalogItem>>("catalog/items.json", {}))));
+  for (const [k, text] of shards.entries()) await Bun.write(`public/data/names/${k}.txt`, text);
+  await Bun.write("public/data/names/index.json", JSON.stringify({ day: snapDay, shards: snap.size ? shards.length : 0 }));
+  console.log(`names: ${snap.size} from the snapshot of ${snapDay || "n/a"}; export: ${rows.length} term-days`);
 } else {
   // no scan yet: the pages show "no runs yet"
   await mkdir("public/data/index", { recursive: true });
   await Bun.write("public/data/index/days.json", "{}");
   await Bun.write("public/data/index/terms.json", "{}");
+  await Bun.write("public/data/feed.json", "[]");
+  await Bun.write("public/data/names/index.json", JSON.stringify({ day: "", shards: 0 }));
   console.log(`data: none found in ${data}`);
 }
