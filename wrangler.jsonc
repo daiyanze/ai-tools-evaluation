@@ -2,7 +2,7 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   // Serves the result pages only. The scan runs in GitHub Actions (bun run scan); deploy.yml
   // rebuilds and uploads the pages with the latest data every day at 08:00 JST.
-  "name": "cws-new-terms",
+  "name": "nichedawn",
   // Bun bundles (scripts/build.ts); wrangler uploads dist/ as it is
   "main": "dist/index.js",
   "no_bundle": true,

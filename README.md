@@ -81,9 +81,9 @@ For each term the scan looks up the extensions whose name contains it (from the 
 | When (JST) | What | Where |
 | --- | --- | --- |
 | 07:30 | `bun run scan` runs the whole scan | GitHub Actions, [`scan.yml`](.github/workflows/scan.yml) |
-| right after | results committed to the private data repository | `daiyanze/cws-new-terms-data` |
-| right after | the same day written to Cloudflare D1 | database `cws-new-terms` |
-| 08:00 | extra data taken in (if any), pages rebuilt and deployed | Worker `cws-new-terms`, [`deploy.yml`](.github/workflows/deploy.yml) |
+| right after | results committed to the private data repository | `daiyanze/nichedawn-data` |
+| right after | the same day written to Cloudflare D1 | database `nichedawn` |
+| 08:00 | extra data taken in (if any), pages rebuilt and deployed | Worker `nichedawn`, [`deploy.yml`](.github/workflows/deploy.yml) |
 
 Both workflows can also be started by hand from the Actions tab. The Worker only serves pages (behind a password); it never scans.
 
@@ -218,7 +218,7 @@ Set under repository **Settings → Secrets and variables → Actions** (needed 
 | `DATA_REPO_TOKEN` | fine-grained token with Contents read/write on the data repository only; the scan fails without it |
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Workers Scripts Edit and D1 Edit; without them D1 and deploy are skipped |
 | `VIEW_PASSWORD` | password for the pages (any user name) |
-| `DATA_REPO` (variable, optional) | the data repository as `owner/name` (default `daiyanze/cws-new-terms-data`) |
+| `DATA_REPO` (variable, optional) | the data repository as `owner/name` (default `daiyanze/nichedawn-data`) |
 
 ## Roadmap
 
@@ -243,7 +243,7 @@ You can run your own copy on a free GitHub account and a Cloudflare account with
 3. **Run the scan** once from the Actions tab (`scan`), then `deploy`. From then on both run every morning.
 4. Open the Worker URL and sign in with `VIEW_PASSWORD`.
 
-The D1 database `cws-new-terms` is created on the first run. The first scan only records a baseline snapshot; new extensions and terms show from the second day on.
+The D1 database `nichedawn` is created on the first run. The first scan only records a baseline snapshot; new extensions and terms show from the second day on.
 
 Please scan politely: keep the defaults in `SCAN`, run at most once a day, keep to the sitemap and detail pages, and respect the store's terms and `robots.txt`.
 

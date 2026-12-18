@@ -1,5 +1,5 @@
 /**
- * Copy one day of scan results from DATA_DIR into the Cloudflare D1 database "cws-new-terms"
+ * Copy one day of scan results from DATA_DIR into the Cloudflare D1 database "nichedawn"
  * (the second copy, next to the data repository). Re-running a day replaces that day's rows.
  *
  *   bun run d1 [DATA_DIR] [--day YYYY-MM-DD] [--local]
@@ -14,7 +14,7 @@ import { parseCsv } from "../src/csv";
 import { today } from "../src/pipeline";
 import type { DayData } from "../src/types";
 
-const DB = "cws-new-terms";
+const DB = "nichedawn";
 
 export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS days (day TEXT PRIMARY KEY, new INTEGER, gone INTEGER, ids INTEGER, fresh INTEGER,
@@ -96,7 +96,7 @@ export async function d1(local: boolean, what: { file: string } | { command: str
   await mkdir(".wrangler", { recursive: true });
   const id = local ? "00000000-0000-0000-0000-000000000000" : await databaseId();
   const cfg = resolve(".wrangler/d1.jsonc");
-  await Bun.write(cfg, JSON.stringify({ name: "cws-new-terms-d1", compatibility_date: "2026-12-01", d1_databases: [{ binding: "DB", database_name: DB, database_id: id }] }));
+  await Bun.write(cfg, JSON.stringify({ name: "nichedawn-d1", compatibility_date: "2026-12-01", d1_databases: [{ binding: "DB", database_name: DB, database_id: id }] }));
   const base = ["bunx", "wrangler", "d1", "execute", DB, "-c", cfg, local ? "--local" : "--remote"];
   return "file" in what ? sh([...base, "--file", what.file, "-y"]) : sh([...base, "--json", "--command", what.command]);
 }
