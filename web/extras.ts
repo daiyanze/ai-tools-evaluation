@@ -5,6 +5,7 @@
 import type { Alert } from "../src/alerts";
 import type { CheckResult } from "../src/live";
 import type { DayData, DayMeta, Gap } from "../src/types";
+import { bindBrief, briefHtml } from "./brief";
 import type { Ctx } from "./terms";
 
 const q = encodeURIComponent;
@@ -42,17 +43,11 @@ export async function checkPage({ app, esc, fmt }: Ctx) {
       return void (out.innerHTML = `<p class="err">The check failed: ${esc(e)}</p>`);
     }
     if (r.error) return void (out.innerHTML = `<p class="err">${esc(r.error)}</p>`);
-    const v = r.verdict;
     const notes: string[] = [];
-    if (!r.matched) notes.push("No extension in the store has every word of this term in its name.");
     if (r.partial) notes.push(`A first look only: ${fmt(r.counted)} of ${fmt(r.matched)} matching extensions were counted${r.failed ? ` (${r.failed} pages could not be read)` : ""}. A broad term needs more words.`);
-    if (r.gap) notes.push(`Opening: ${esc(r.gap.name)} (${fmt(r.gap.users)} users) has had no update for ${fmt(r.gap.days)} days.`);
-    const rows = r.rows.map((x) => `<tr><td><a href="${storePage(x.id)}">${esc(x.name)}</a></td><td class="n">${fmt(x.users)}</td><td class="n">${x.age ?? ""}</td><td class="n">${x.updated_days ?? ""}</td></tr>`);
-    out.innerHTML = `<div class="card term"><h3>${chip("v-" + v.verdict.toLowerCase(), v.verdict)}${esc(r.term)}
-<span class="meta">score ${v.score} · <a href="https://chromewebstore.google.com/search/${q(r.term)}">store search</a> · <a href="/trends?t=${q(r.term)}">trend</a></span></h3>
-<p class="why">${esc(v.reasons)}</p>${notes.map((n) => `<p class="meta">${n}</p>`).join("")}
-<p class="meta">${fmt(r.matched)} extension(s) with the term in their name, ${fmt(v.entrants)} launched in the last 120 days. Name list of ${esc(r.day || "n/a")}; ${fmt(r.read)} store page(s) read now.</p></div>
-${rows.length ? `<h2>Biggest extensions with this term</h2><div class="card scroll"><table><thead><tr><th>extension</th><th class="n">users</th><th class="n">days since launch</th><th class="n">days since update</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>` : ""}`;
+    notes.push(`Name list of ${esc(r.day || "n/a")}; ${fmt(r.read)} store page(s) read now.`);
+    out.innerHTML = `${notes.map((n) => `<p class="meta">${n}</p>`).join("")}${briefHtml(r.brief, { esc, fmt })}`;
+    bindBrief(out, r.brief);
   }
 
   (document.getElementById("cf") as HTMLFormElement).onsubmit = (e) => {

@@ -45,6 +45,9 @@ A weekly look sees a wave too late. Nichedawn looks every morning and tells you 
   - **More like this**: pick a term and find others that look the same at the same age.
 - **Overview, day pages and keyword trends**: new extensions per day, by category, and every checked term day by day for up to 90 days.
 - **Instant check** at `/check`. Type any term and get the scan's verdict for it now: the extensions with the term in their name, how new they are and how fast they grow.
+- **Term brief** at `/term?t=<term>`. One page per term: timing, who is there, what they leave open, the words rivals use, all read off the store data.
+- **Prototype prompt.** One button on every brief copies a prompt for a coding agent (Claude Code, Cursor, …) with the term, the rivals and the limits that keep a new extension reviewable.
+- **Wins** at `/wins`. Extensions built from a term found here, with their users day by day.
 - **Openings.** A term is flagged when its biggest extension left the store, or has had no update for a year.
 - **Alerts.** An Atom feed at `/feed.xml`, plus an optional daily Slack message and e-mail, for terms that became GO or WATCH and for new openings.
 - **MCP endpoint and downloads.** `/mcp` lets an AI assistant read the scan and run the instant check; `/export` lists every file (CSV and JSON) you can download.
@@ -169,6 +172,7 @@ CI ([`ci.yml`](.github/workflows/ci.yml)) runs the typecheck, the tests and the 
 │   ├── judge.ts          GO / WATCH / SKIP rules
 │   ├── extra.ts          the optional extra data source
 │   ├── gaps.ts           openings: delisted or stale leaders
+│   ├── brief.ts          the term brief and the prototype prompt
 │   ├── alerts.ts         what is new on a day; feed, Slack and e-mail text
 │   ├── names.ts          the store's name list, as the instant check reads it
 │   ├── live.ts           the instant check
@@ -179,6 +183,7 @@ CI ([`ci.yml`](.github/workflows/ci.yml)) runs the typecheck, the tests and the 
 │   ├── app.ts            router, overview, day and trends pages
 │   ├── terms.ts          Terms explorer and its five views
 │   ├── extras.ts         instant check, alerts-and-data page, openings block
+│   ├── brief.ts          term brief page, Wins page
 │   ├── model.ts          status, score, theme and filters (no DOM, tested)
 │   └── app.css
 ├── scripts/
@@ -200,9 +205,9 @@ CI ([`ci.yml`](.github/workflows/ci.yml)) runs the typecheck, the tests and the 
 | --- | --- | --- |
 | `snap/` | the last two sitemap snapshots (one `id<TAB>slug` per line) and `LATEST` | 2 snapshots |
 | `catalog/items.json` | every extension whose detail page has been read, with when it was first seen | rolling |
-| `runs/<day>/` | `evidence.json` (the extensions found for each term), `report.csv`, `judged.csv`, `new.csv` (every new extension with details), `summary.md`, `new.txt`, `gaps.json` (openings), `day.json` | 30 days |
+| `runs/<day>/` | `evidence.json` (the extensions found for each term), `report.csv`, `judged.csv`, `new.csv` (every new extension with details), `summary.md`, `new.txt`, `gaps.json` (openings), `briefs.json`, `day.json` | 30 days |
 | `extra/<day>.json` | optional extra evidence, `{ "<term>": [Item, ...] }` | as written |
-| `index/days.json`, `index/terms.json` | what the overview and trends pages read | 90 days |
+| `index/days.json`, `index/terms.json`, `index/wins.json` | what the overview, trends and Wins pages read | 90 days |
 
 D1 tables: `days`, `judged`, `report`, `new_items`, `entrants`, `gaps`, and `extra_items` for the extra data source.
 
@@ -213,6 +218,16 @@ Anything that knows which extensions belong to a term can add them. Write rows t
 ### Instant check
 
 `GET /api/check?term=<term>` judges any term with the rules of the daily scan, and the `/check` page shows the answer. The build writes the store's name list (every id with the words of its name, from the latest snapshot and the catalog) to `/data/names/`; the Worker finds the extensions with every word of the term in their name, takes the numbers the scan read that day from the catalog, and reads the store page of the others, at most `SCAN.matchCap` (60) pages per check, as `USER_AGENT`. An answer is cached for a day per term. Set the Worker variable `LIVE_CHECK` to `off` to answer from the catalog only. If you remove the password, put a rate limit in front of `/api/check` first.
+
+### Term brief and prototype prompt
+
+`report` writes `runs/<day>/briefs.json`, one brief per checked term ([`src/brief.ts`](src/brief.ts)): the product the term is about, days since the first entrant and days left before the rules call it late, the five biggest extensions with users, age, rating, last update and publisher, the leader's visible weak points, and the words rivals put next to the term. `/term?t=` shows it; for a term no scan has checked, the page falls back to the instant check. Nothing calls a language model: the brief says what the store shows, not what reviews say.
+
+The prototype prompt is the same data in a fixed template, with the limits spelled out (Manifest V3, fewest permissions, no data leaves the browser) and an empty "what makes mine different" section to fill in before running it. The MCP tool `get_brief` returns the brief and the prompt.
+
+### Wins
+
+List the extensions built from a term in `BUILT` in [`src/config.ts`](src/config.ts) (`{ id, term, note? }`). The scan reads each one's page daily and keeps its user count in `index/wins.json`; `/wins` shows when the term was first seen, when the extension launched and how its users moved.
 
 ### Openings
 
@@ -233,7 +248,7 @@ The deploy job sends both once a day after the pages are up. Set the variable `S
 
 ### MCP
 
-`POST /mcp` is an MCP server over HTTP with five tools: `list_days`, `get_day`, `get_term`, `get_alerts` and `check_term`. Send the password as `Authorization: Bearer <password>`:
+`POST /mcp` is an MCP server over HTTP with six tools: `list_days`, `get_day`, `get_term`, `get_brief`, `get_alerts` and `check_term`. Send the password as `Authorization: Bearer <password>`:
 
 ```sh
 claude mcp add --transport http nichedawn https://<your-worker>/mcp --header "Authorization: Bearer <password>"
@@ -250,6 +265,7 @@ Everything tunable lives in [`src/config.ts`](src/config.ts).
 | `USER_AGENT` | how the scan names itself to the store; **change it in a fork** to point at your own repository |
 | `SCAN` | batch sizes, requests in flight, retries, the daily caps (`maxNew`, `maxTerms`, `matchCap`), retention days |
 | `JUDGE` | every verdict threshold (taken, fresh, late, spam, crowded, …) |
+| `BUILT` | extensions built from a term found here, followed on the Wins page |
 | `GAP`, `CHECK` | thresholds for openings; limits of the instant check |
 | `OFF_LIMITS`, `NEEDS_DEVICE` | categories that are always skipped, or capped at WATCH |
 
@@ -278,6 +294,7 @@ Set under repository **Settings → Secrets and variables → Actions** (needed 
 - [ ] Keep daily user counts so trends and "more like this" use real history
 - [ ] Theme clustering beyond the product list
 - [x] Instant check, openings, alerts (feed, Slack, e-mail), MCP endpoint and downloadable data
+- [x] Term brief, prototype prompt and Wins page
 - [ ] Self-serve e-mail subscriptions (needs a sender domain)
 - [ ] Custom domain, then rename the Worker, D1 and data repository to Nichedawn
 - [ ] Public site without the password

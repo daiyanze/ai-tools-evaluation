@@ -1,11 +1,12 @@
 /**
  * The result site: overview (/), one day (/day/<day>), the terms explorer (/terms, in terms.ts), keyword trends (/trends),
- * and the instant check (/check) and alerts-and-data page (/export), both in extras.ts.
+ * the instant check (/check) and alerts-and-data page (/export) in extras.ts, and the term brief (/term) and Wins (/wins) in brief.ts.
  * Pages are drawn in the browser from small JSON files the scan wrote in advance, so the server only
  * hands out files. Charts are inline SVG; every value is also in a table, so nothing depends on hovering.
  */
 import type { DayData, DayMeta, TermIndex } from "../src/types";
 import { pager } from "./pager";
+import { termPage, winsPage } from "./brief";
 import { checkPage, exportPage, gapsBlock } from "./extras";
 import { termsPage } from "./terms";
 
@@ -193,11 +194,11 @@ async function dayPage(day: string) {
   const cards = shown.slice(0, 24).map((v) => {
     const rows = d.entrants[v.term] ?? [];
     return `<div class="card term"><h3>${verdictChip(v.verdict)}<a href="${storeLink(v.term)}">${esc(v.term)}</a>
-<span class="meta">score ${v.score} · <a href="/trends?t=${q(v.term)}">trend</a></span></h3><p class="why">${esc(v.reasons)}</p>
+<span class="meta">score ${v.score} · <a href="/term?t=${q(v.term)}">brief</a> · <a href="/trends?t=${q(v.term)}">trend</a></span></h3><p class="why">${esc(v.reasons)}</p>
 ${rows.length ? wave(rows) : "<p class='meta'>No entrants.</p>"}
 ${details("Entrants table", ["extension", "users", "days"], rows.map((r) => [r.name, fmt(r.users), r.age]), [1, 2])}</div>`;
   });
-  const vt = d.verdicts.map((v) => `<tr><td>${verdictChip(v.verdict)}</td><td class="n">${v.score}</td><td><a class="t" href="/trends?t=${q(v.term)}">${esc(v.term)}</a></td><td>${esc(v.reasons)}</td><td>${esc(v.leader)}</td></tr>`);
+  const vt = d.verdicts.map((v) => `<tr><td>${verdictChip(v.verdict)}</td><td class="n">${v.score}</td><td><a class="t" href="/term?t=${q(v.term)}">${esc(v.term)}</a></td><td>${esc(v.reasons)}</td><td>${esc(v.leader)}</td></tr>`);
   title(`Scan of ${day}`);
   app.innerHTML = `<div class="phead"><div><h1>Scan of ${day}</h1>
 <p class="sub">Compared with the snapshot of ${esc(m.prev || "n/a")}. Details read for ${fmt(m.fresh)} new extensions.</p></div>
@@ -376,6 +377,8 @@ async function route() {
     if (m) await dayPage(m[1]);
     else if (p === "/terms") await termsPage({ app, esc, fmt, bindTips, loadJson: load });
     else if (p === "/trends") await trends();
+    else if (p === "/term") await termPage({ app, esc, fmt, bindTips, loadJson: load });
+    else if (p === "/wins") await winsPage({ app, esc, fmt, bindTips, loadJson: load });
     else if (p === "/check") await checkPage({ app, esc, fmt, bindTips, loadJson: load });
     else if (p === "/export") await exportPage({ app, esc, fmt, bindTips, loadJson: load });
     else await overview();
@@ -393,7 +396,7 @@ function go(href: string) {
 document.addEventListener("click", (e) => {
   const a = (e.target as Element).closest("a");
   if (!a || a.origin !== location.origin || a.target || e.metaKey || e.ctrlKey || e.shiftKey) return;
-  if (!/^\/($|day\/|trends|terms|check|export)/.test(a.pathname)) return;
+  if (!/^\/($|day\/|trends|terms?|check|export|wins)/.test(a.pathname)) return;
   e.preventDefault();
   go(a.pathname + a.search);
 });

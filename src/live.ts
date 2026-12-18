@@ -7,6 +7,7 @@
  * read as USER_AGENT). Nothing here needs the Worker runtime, so it is tested with plain functions.
  */
 import { CHECK, SCAN } from "./config";
+import { makeBrief, type Brief } from "./brief";
 import { stat, toks } from "./check";
 import { staleLeader } from "./gaps";
 import { judge } from "./judge";
@@ -36,6 +37,7 @@ export interface CheckResult {
   /** true when not every matching extension could be counted: treat the verdict as a first look */
   partial: boolean;
   gap: Gap | null;
+  brief: Brief;
   rows: { id: string; name: string; users: number; age: number | null; updated_days: number | null }[];
 }
 
@@ -87,8 +89,9 @@ export async function checkTerm(raw: string, deps: CheckDeps): Promise<CheckResu
 
   const s = stat(term, Object.values(items), deps.now);
   const counted = Object.keys(items).length;
+  const verdict = judge(s);
   return {
-    term, day, verdict: judge(s), matched: hits.length, counted, read: todo.length, failed,
+    term, day, verdict, brief: makeBrief(s, items, verdict, deps.now), matched: hits.length, counted, read: todo.length, failed,
     partial: counted < hits.length,
     gap: staleLeader(s, items, deps.now),
     rows: s.rows.filter((r) => r.rel).sort((a, b) => b.users - a.users).slice(0, CHECK.rows).map((r) => {

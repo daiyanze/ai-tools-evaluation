@@ -78,7 +78,7 @@ export async function termsPage(c: Ctx) {
   const body = $("tview");
   ($("tq") as HTMLInputElement).value = f.q;
 
-  const termLink = (t: Term) => `<a href="/trends?t=${encodeURIComponent(t.term)}">${esc(t.term)}</a>`;
+  const termLink = (t: Term) => `<a href="/term?t=${encodeURIComponent(t.term)}">${esc(t.term)}</a>`;
   const chip = (s: Status) => `<span class="chipst ${cls(s)}"><i></i>${s}</span>`;
   const meter = (v: number) => `<span class="meter"><i style="width:${v}%"></i></span>`;
 

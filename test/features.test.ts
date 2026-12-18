@@ -21,10 +21,11 @@ const base = { new: 0, gone: 0, ids: 0, fresh: 0, prev: "", sweepErrors: 0, chec
 describe("detail pages", () => {
   test("the update date sits next to the page's own record", () => {
     const rec = (i: string, name: string) => [i, "icon", name, 4.5, 10, "img", "desc", "https://x.example", 1, null, null, ["productivity/tools"], 1, null, 1200, 1, "img", [NOW - 30 * DAY, 0]];
-    const page = [[rec(id("a"), "Tab Sorter"), null, null, null, null, [], "long", [], 1, 1, [], null, null, "1.2.0", [NOW - 3 * DAY, 0], "1MiB", [], null, null, null, null, 1, [rec(id("b"), "Related")]]];
+    const page = [[rec(id("a"), "Tab Sorter"), null, null, null, null, [], "long", [], 1, 1, ["dev@example.com", "1 Street", null, null, null, "Tab Co", null, null, null, null, "u123"], null, null, "1.2.0", [NOW - 3 * DAY, 0], "1MiB", [], null, null, null, null, 1, [rec(id("b"), "Related")]]];
     const html = `<script>AF_initDataCallback({key: 'ds:0', hash: '1', data:${JSON.stringify(page)}, sideChannel: {}});</script>`;
     const got = parseItems(html);
-    expect(got.get(id("a"))).toMatchObject({ name: "Tab Sorter", users: 1200, updated: NOW - 3 * DAY });
+    expect(got.get(id("a"))).toMatchObject({ name: "Tab Sorter", users: 1200, updated: NOW - 3 * DAY, pub: { id: "u123", name: "Tab Co" } });
+    expect(JSON.stringify(got.get(id("a")))).not.toContain("example.com\"");
     expect(got.get(id("b"))?.updated).toBeUndefined();
   });
 });
@@ -115,5 +116,55 @@ describe("mcp", () => {
     expect((await call({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "echo", arguments: { fail: true } } })).body.result.isError).toBe(true);
     expect((await call({ jsonrpc: "2.0", id: 5, method: "nope" })).body.error.code).toBe(-32601);
     expect((await handleMcp(new Request("https://n.example/mcp"), tools)).status).toBe(405);
+  });
+});
+
+describe("brief and prototype prompt", () => {
+  const { makeBrief, prototypePrompt } = require("../src/brief") as typeof import("../src/brief");
+  const { judge } = require("../src/judge") as typeof import("../src/judge");
+  const pub = (i: string) => ({ id: "u" + i, name: "Pub " + i });
+  const its: Item[] = [
+    { ...item("a", "Claude Export to PDF", 900, 3, 2), rating: 2.9, nr: 40, cat: "productivity/tools", pub: pub("1") },
+    { ...item("b", "Claude Export PDF & Markdown", 120, 2, 1), site: null, pub: pub("2") },
+    { ...item("c", "Export Claude chats to Markdown", 15, 1, 1), pub: pub("3") },
+  ];
+  const s = stat("claude export", its, NOW);
+  const b = makeBrief(s, Object.fromEntries(its.map((x) => [x.id, x])), judge(s), NOW);
+  test("the brief is read off the store data", () => {
+    expect(b).toMatchObject({ term: "claude export", verdict: "GO", host: "claude", category: "productivity/tools", matched: 3, entrants: 3, wave_days: 3, days_left: 11 });
+    expect(b.rivals.map((r) => [r.name, r.users, r.publisher])[0]).toEqual(["Claude Export to PDF", 900, "Pub 1"]);
+    expect(b.weak).toEqual(["The biggest one has only 900 users.", "The leader is rated 2.9 from 40 ratings."]);
+    expect(b.hints).toEqual(["markdown", "pdf"]);
+  });
+  test("the prompt carries the term, the rivals and the limits", () => {
+    const p = prototypePrompt(b);
+    expect(p).toContain('Build a Chrome extension for the search term "claude export".');
+    expect(p).toContain("- Claude Export to PDF: 900 users, launched 3 days ago, rated 2.9, last update 2 days ago");
+    expect(p).toContain("Manifest V3 only");
+    expect(p).toContain("limit host permissions to the pages of claude");
+    expect(p).toContain("## What makes mine different");
+  });
+  test("a term nobody has", () => {
+    const e = stat("zzz", [], NOW);
+    const nb = makeBrief(e, {}, judge(e), NOW);
+    expect(nb).toMatchObject({ matched: 0, wave_days: null, days_left: null, weak: ["No extension has this term in its name yet."] });
+    expect(prototypePrompt(nb)).toContain("No new extension uses this term in its name yet.");
+  });
+});
+
+describe("wins", () => {
+  const { wins } = require("../src/pipeline") as typeof import("../src/pipeline");
+  const { BUILT } = require("../src/config") as typeof import("../src/config");
+  test("built extensions keep a user count per day", () => {
+    BUILT.push({ id: id("a"), term: "muse export" });
+    try {
+      const d1 = wins({}, new Map([[id("a"), item("a", "Muse Export", 40, 2)]]), "2026-12-19");
+      const d2 = wins(d1, new Map([[id("a"), item("a", "Muse Export", 90, 3)]]), "2026-12-20");
+      expect(d2[id("a")]).toMatchObject({ term: "muse export", name: "Muse Export", users: { "2026-12-19": 40, "2026-12-20": 90 } });
+      expect(wins(d2, new Map(), "2026-12-21")[id("a")].users).toEqual(d2[id("a")].users); // an unread day keeps the history
+    } finally {
+      BUILT.pop();
+    }
+    expect(wins({ [id("a")]: { term: "x", name: "X", created: null, users: {} } }, new Map(), "2026-12-21")).toEqual({});
   });
 });

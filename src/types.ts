@@ -11,6 +11,8 @@ export interface Item {
   created: number | null;
   /** last update of the listing, seconds since the epoch (detail pages only) */
   updated?: number | null;
+  /** the publisher as the store shows it (detail pages only): its id and display name, nothing else */
+  pub?: { id: string; name: string | null } | null;
 }
 
 /** One extension counted for a term, as the checks keep it. */
@@ -122,6 +124,17 @@ export interface DayData {
   entrants: Record<string, { name: string; users: number; age: number }[]>;
   gaps?: Gap[];
 }
+/** An extension built from a term found here (config.BUILT), as the scan follows it: index/wins.json, by id. */
+export interface Win {
+  term: string;
+  note?: string;
+  name: string;
+  /** launch date, seconds since the epoch */
+  created: number | null;
+  /** day -> users */
+  users: Record<string, number>;
+}
+
 /** index/terms.json: term -> day -> [entrants, users of entrants, leader users, 10k+ on page 1, verdict letter, score]. */
 export type TermIndex = Record<string, Record<string, [number, number, number, number, string, number]>>;
 

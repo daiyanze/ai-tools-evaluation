@@ -42,6 +42,9 @@ function walk(o: unknown, acc: Map<string, Item>): void {
   if (isRecord(o[0]) && Array.isArray(o[14]) && typeof o[14][0] === "number") {
     const own = acc.get(o[0][0] as string);
     if (own) own.updated = o[14][0];
+    // the publisher block also holds an e-mail and a postal address: neither is kept, nor a display name that is an e-mail
+    const p = o[10];
+    if (own && Array.isArray(p) && typeof p[10] === "string") own.pub = { id: p[10], name: typeof p[5] === "string" && !p[5].includes("@") ? p[5] : null };
   }
 }
 

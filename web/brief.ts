@@ -1,0 +1,96 @@
+/**
+ * The term page (/term?t=): the one-page brief of a term with its "copy prototype prompt" button,
+ * and the Wins page (/wins): extensions built from terms found here, with their users over time.
+ */
+import { prototypePrompt, type Brief } from "../src/brief";
+import type { CheckResult } from "../src/live";
+import type { TermIndex, Win } from "../src/types";
+import type { Ctx } from "./terms";
+
+const q = encodeURIComponent;
+const storePage = (id: string) => `https://chromewebstore.google.com/detail/x/${id}`;
+type H = Pick<Ctx, "esc" | "fmt">;
+
+/** The brief as HTML. Call bindBrief on the container afterwards to make the copy button work. */
+export function briefHtml(b: Brief, { esc, fmt }: H): string {
+  const list = (xs: string[]) => `<ul>${xs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
+  const when = b.entrants
+    ? `The first new extension with this term launched ${fmt(b.wave_days)} day(s) ago; ${fmt(b.entrants)} have launched in the last 120 days. ${b.days_left ? `By the scan's rules about ${b.days_left} day(s) are left before it counts as late.` : "By the scan's rules it is already late."}`
+    : "No new extension has this term in its name: either nobody has moved yet, or there is no wave.";
+  const rows = b.rivals.map((r, i) => `<tr><td>${i ? "" : "<b>"}<a href="${storePage(r.id)}">${esc(r.name)}</a>${i ? "" : "</b>"}${r.publisher ? `<br><span class="meta">${esc(r.publisher)}</span>` : ""}</td>
+<td class="n">${fmt(r.users)}</td><td class="n">${r.age ?? ""}</td><td class="n">${r.rating !== null && (r.ratings ?? 0) > 0 ? `${r.rating.toFixed(1)} (${fmt(r.ratings)})` : ""}</td><td class="n">${r.updated_days ?? ""}</td></tr>`);
+  return `<div class="card term"><h3><span class="chipst v-${b.verdict.toLowerCase()}"><i></i>${b.verdict}</span>${esc(b.term)}
+<span class="meta">score ${b.score} · <a href="https://chromewebstore.google.com/search/${q(b.term)}">store search</a> · <a href="/trends?t=${q(b.term)}">trend</a></span></h3>
+<p class="why">${esc(b.reasons)}</p>
+<p><button type="button" class="copyp">Copy prototype prompt</button> <span class="meta copied" aria-live="polite">Paste it into Claude Code, Cursor or another coding agent.</span></p></div>
+<div class="grid2"><div><h2>Timing</h2><div class="card"><p>${esc(when)}</p>
+${b.host ? `<p class="meta">About <b>${esc(b.host)}</b>${b.category ? ` · category ${esc(b.category)}` : ""}</p>` : b.category ? `<p class="meta">Category ${esc(b.category)}</p>` : ""}</div></div>
+<div><h2>What is left open</h2><div class="card">${b.weak.length ? list(b.weak) : "<p class='meta'>Nothing obvious in the store data.</p>"}
+${b.gap ? `<p class="meta">Opening: ${esc(b.gap.name)} has had no update for ${fmt(b.gap.days)} days.</p>` : ""}
+${b.flags.length ? list(b.flags) : ""}</div></div></div>
+<h2>Who is there</h2>
+${rows.length ? `<div class="card scroll"><table><thead><tr><th>extension</th><th class="n">users</th><th class="n">days since launch</th><th class="n">rating (count)</th><th class="n">days since update</th></tr></thead><tbody>${rows.join("")}</tbody></table>
+<p class="meta">${fmt(b.matched)} extension(s) have the term in their name; the biggest ${rows.length} are shown.</p></div>` : "<div class='card'><p class='meta'>Nobody yet.</p></div>"}
+${b.hints.length ? `<h2>Words rivals use next to it</h2><div class="card"><p>${b.hints.map((w) => `<span class="chipst s-dormant">${esc(w)}</span>`).join(" ")}</p><p class="meta">Taken from their names: a hint at the features people offer, not a list of what users want.</p></div>` : ""}
+<details><summary>Prototype prompt</summary><pre class="mono prompt" style="white-space:pre-wrap">${esc(prototypePrompt(b))}</pre></details>`;
+}
+
+export function bindBrief(root: ParentNode, b: Brief) {
+  const btn = root.querySelector<HTMLButtonElement>(".copyp"), note = root.querySelector<HTMLElement>(".copied");
+  if (!btn || !note) return;
+  btn.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(prototypePrompt(b));
+      note.textContent = "Copied. Add what makes yours different before you run it.";
+    } catch {
+      // no clipboard access: open the prompt so it can be selected by hand
+      root.querySelector("details")?.setAttribute("open", "");
+      note.textContent = "Could not reach the clipboard: the prompt is shown below.";
+    }
+  };
+}
+
+/** /term?t=: the brief from the latest scan that checked the term; when no scan did, from the instant check. */
+export async function termPage({ app, esc, fmt, loadJson }: Ctx) {
+  const term = (new URLSearchParams(location.search).get("t") ?? "").trim().toLowerCase();
+  document.title = `${term || "Term"} · Nichedawn`;
+  if (!term) return void (app.innerHTML = `<h1>Term</h1><p class="meta">No term given. <a href="/check">Check a term</a>.</p>`);
+  const day = Object.keys((await loadJson<TermIndex>("/data/index/terms.json"))[term] ?? {}).sort().pop();
+  let b: Brief | undefined, from = "";
+  if (day) {
+    b = (await loadJson<Record<string, Brief>>(`/data/runs/${day}/briefs.json`).catch(() => ({} as Record<string, Brief>)))[term];
+    from = `From the scan of <a href="/day/${day}">${day}</a>.`;
+  }
+  if (!b) {
+    app.innerHTML = `<h1>${esc(term)}</h1><p class="loading">Reading the store…</p>`;
+    const r = (await (await fetch(`/api/check?term=${q(term)}`)).json()) as CheckResult & { error?: string };
+    if (r.error) return void (app.innerHTML = `<h1>${esc(term)}</h1><p class="err">${esc(r.error)}</p>`);
+    b = r.brief;
+    from = `The daily scan has not written a brief for this term; this one was read from the store now${r.partial ? ` and counts ${fmt(r.counted)} of ${fmt(r.matched)} matching extensions` : ""}.`;
+  }
+  app.innerHTML = `<h1>${esc(term)}</h1><p class="sub">What the store shows about this term, on one page. ${from}</p>${briefHtml(b, { esc, fmt })}`;
+  bindBrief(app, b);
+}
+
+/** /wins: extensions built from a term found here (config.BUILT), with their users since the scan started following them. */
+export async function winsPage({ app, esc, fmt, loadJson }: Ctx) {
+  const [wins, idx] = await Promise.all([
+    loadJson<Record<string, Win>>("/data/index/wins.json").catch(() => ({} as Record<string, Win>)),
+    loadJson<TermIndex>("/data/index/terms.json"),
+  ]);
+  document.title = "Wins · Nichedawn";
+  const iso = (t: number | null) => (t ? new Date(t * 1000).toISOString().slice(0, 10) : "");
+  const rows = Object.entries(wins).map(([id, w]) => {
+    const ds = Object.keys(w.users).sort(), now = w.users[ds[ds.length - 1]] ?? 0, first = w.users[ds[0]] ?? 0;
+    const found = Object.keys(idx[w.term] ?? {}).sort()[0] ?? "";
+    const launched = iso(w.created);
+    const lag = found && launched ? Math.round((Date.parse(launched) - Date.parse(found)) / 864e5) : null;
+    return { now, html: `<tr><td><a href="${storePage(id)}">${esc(w.name)}</a>${w.note ? `<br><span class="meta">${esc(w.note)}</span>` : ""}</td>
+<td><a class="t" href="/term?t=${q(w.term)}">${esc(w.term)}</a></td><td class="mono">${found}</td><td class="mono">${launched}</td><td class="n">${lag === null ? "" : lag}</td>
+<td class="n">${fmt(now)}</td><td class="n">${ds.length > 1 ? `${now >= first ? "+" : ""}${fmt(now - first)} in ${ds.length} days` : ""}</td></tr>` };
+  }).sort((a, b) => b.now - a.now);
+  app.innerHTML = `<h1>Wins</h1>
+<p class="sub">Extensions built from a term found here, and how they did. The scan reads each one's store page every day.</p>
+${rows.length ? `<div class="card scroll"><table><thead><tr><th>extension</th><th>term</th><th>term first seen</th><th>launched</th><th class="n">days after the term</th><th class="n">users</th><th class="n">change</th></tr></thead><tbody>${rows.map((r) => r.html).join("")}</tbody></table></div>`
+    : `<div class="card"><p>Nothing here yet.</p><p class="meta">Built an extension from a term on this site? Add its id and the term to <code>BUILT</code> in <code>src/config.ts</code>; it shows up after the next scan.</p></div>`}`;
+}
