@@ -386,5 +386,23 @@ document.addEventListener("click", (e) => {
   e.preventDefault();
   go(a.pathname + a.search);
 });
+// ---------------------------------------------------------------- theme
+
+/** The button flips light/dark and remembers it. With nothing saved, the page follows the system setting. */
+{
+  const root = document.documentElement, btn = document.getElementById("theme")!;
+  const label = () => btn.setAttribute("aria-label", `Switch to ${root.dataset.theme === "dark" ? "light" : "dark"} theme`);
+  const saved = () => { try { return localStorage.getItem("theme"); } catch { return null; } };
+  btn.onclick = () => {
+    root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+    try { localStorage.setItem("theme", root.dataset.theme); } catch { /* private mode: the choice lasts for this visit */ }
+    label();
+  };
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => {
+    if (!saved()) { root.dataset.theme = e.matches ? "dark" : "light"; label(); }
+  });
+  label();
+}
+
 addEventListener("popstate", route);
 route();

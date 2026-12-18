@@ -9,13 +9,14 @@
  --sh0:#efebe3;--sh1:#fed7aa;--sh2:#fb923c;--sh3:#c2410c;--sh4:#7c2d12;--sht-lo:#15172b;--sht-hi:#ffffff;
  --r-card:10px;--r-ctl:7px;--gap:.75rem;--shadow:0 1px 2px rgb(21 23 43/.06);
  --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-@media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])){color-scheme:dark;
+/* The theme is set on <html data-theme> by the script in index.html: the saved choice, else the system setting. */
+:root[data-theme="dark"]{color-scheme:dark;
  --surface-1:#14151f;--surface-2:#1b1c28;--raised:#222433;--text-primary:#eeeef4;--text-secondary:#a3a6b8;
  --grid:#2f3142;--axis:#565a70;--accent:#fb923c;--accent-bg:#3a2415;--on-accent:#15172b;
  --series-1:#818cf8;--series-2:#fb923c;--series-3:#2dd4bf;--go:#4ade80;--go-bg:#12351f;--watch:#fbbf24;--watch-bg:#3b2a0b;
  --new-bg:#272a52;--new-fg:#c7d2fe;--new:#818cf8;--heat-bg:#43240f;--heat-fg:#fed7aa;--heat:#fb923c;--taken-bg:#33343f;--taken-fg:#e7e5e4;--taken:#a8a29e;
  --crowd-bg:#3b2452;--crowd-fg:#e9d5ff;--crowd:#c084fc;--spam-bg:#4a1d1d;--spam-fg:#fecaca;--spam:#f87171;--dorm-bg:#262733;--dorm-fg:#a3a6b8;--dorm:#6b6f85;
- --sh0:#262733;--sh1:#5c3a1c;--sh2:#9a4a14;--sh3:#f08a3c;--sh4:#fdba74;--sht-lo:#ffffff;--sht-hi:#15172b;--shadow:0 1px 2px rgb(0 0 0/.4)}}
+ --sh0:#262733;--sh1:#5c3a1c;--sh2:#9a4a14;--sh3:#f08a3c;--sh4:#fdba74;--sht-lo:#ffffff;--sht-hi:#15172b;--shadow:0 1px 2px rgb(0 0 0/.4)}
 
 /* ---- shell ---- */
 body{margin:0;background:var(--surface-1);color:var(--text-primary);font:15px/1.5 var(--sans)}
@@ -25,6 +26,8 @@ body{margin:0;background:var(--surface-1);color:var(--text-primary);font:15px/1.
 .brand svg{width:20px;color:var(--accent)}
 .nav a:not(.brand){color:var(--text-secondary);text-decoration:none;padding:.2rem 0;border-bottom:2px solid transparent}
 .nav a:not(.brand):hover{color:var(--text-primary)}
+#theme{margin-left:auto;padding:.3rem .5rem}#theme svg{width:18px;height:18px}
+:root[data-theme="dark"] #theme .moon,:root:not([data-theme="dark"]) #theme .sun{display:none}
 .nav a[aria-current]:not(.brand){color:var(--text-primary);font-weight:600;border-bottom-color:var(--accent)}
 
 /* ---- type ---- */
