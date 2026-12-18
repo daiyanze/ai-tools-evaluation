@@ -29,7 +29,7 @@ bun test && bun run typecheck
 - `src/flow.ts` – scan order: sitemap + sweep → diff against yesterday's snapshot → details of new ids → find terms → check each term → report.
 - `src/pipeline.ts` – each stage; `src/judge.ts` – GO / WATCH / SKIP rules, thresholds in `src/config.ts`.
 - `scripts/scan.ts` – the command; `scripts/d1.ts` – the D1 copy and its tables (`days`, `judged`, `report`, `new_items`, `entrants`).
-- `web/` – the pages: overview with date filter (`/`), day page (`/day/YYYY-MM-DD`), keyword trends and comparison (`/trends`).
+- `web/` – the pages: overview with date filter (`/`), day page (`/day/YYYY-MM-DD`), keyword trends and comparison (`/trends`), and the terms explorer (`/terms`, `web/terms.ts`): one set of filters over a table, the opportunity map, lifecycle lanes, the theme map and "more like this". Its status, 0–100 score and theme are worked out in the browser by `web/model.ts` from `judged.csv` until the scan writes them itself.
 - `src/index.ts` – the Worker: password check, then the static pages and `/data/` files.
 
 ## Data (DATA_DIR = the data repository)

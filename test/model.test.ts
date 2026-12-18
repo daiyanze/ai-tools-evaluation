@@ -1,0 +1,152 @@
+// The rules behind the Terms page: reading judged.csv, status, score, filters and the link format.
+import { describe, expect, test } from "bun:test";
+import {
+  apply, applyBase, brushText, earlyScore, fromQuery, markMoves, mostSimilar, noFilters, parseCsv, similarity, statusOf, SWEET_SPOT,
+  termsFromCsv, themeOf, toQuery, type Filters, type Term,
+} from "../web/model";
+
+const CSV = `verdict,score,term,reasons,wave_days,newest_days,entrants,leader,leader_pace,best_follower_pace,max_users_relevant,n_10k_plus
+WATCH,47.6,chatgpt dots,"first entrant 5 days ago; leader 23 users, 5/day; no follower yet",5,5,1,"ChatGPT Dots for Chrome – AI Web Agent & Assistant (23, 5d)",4.6,0,23,0
+SKIP,0,whatsapp audio sticker,late: first entrant 19 days ago and the leader already has 6000,19,11,4,"Sticker con Audio - by SETINEB (6000, 18d)",333.3,32.4,6000,0
+SKIP,0,gemini sidebar,taken: 2 relevant extensions already have 10k+ users,300,2,6,"Side ""Gem"", the bar (52000, 300d)",173,40,52000,2
+SKIP,0,claude tabs,no relevant entrants,,,0,,0,0,0,0
+`;
+
+const term = (o: Partial<Term>): Term => ({
+  term: "x", status: "New", score: 50, age: 3, pace: 20, followerPace: 0, entrants: 2, leader: "", leaderUsers: 0, big: 0, verdict: "SKIP", reasons: "", theme: "Other", ...o,
+});
+
+describe("judged.csv", () => {
+  test("quoted cells keep commas, quotes and line breaks", () => {
+    expect(parseCsv('a,b\r\n"x, y","say ""hi""\nthere"\n')).toEqual([["a", "b"], ["x, y", 'say "hi"\nthere']]);
+  });
+
+  test("rows become terms with the leader split into name and users", () => {
+    const t = termsFromCsv(CSV);
+    expect(t.map((x) => x.term)).toEqual(["chatgpt dots", "whatsapp audio sticker", "gemini sidebar", "claude tabs"]);
+    expect(t[0]).toMatchObject({ leader: "ChatGPT Dots for Chrome – AI Web Agent & Assistant", leaderUsers: 23, age: 5, entrants: 1, pace: 4.6, status: "New", theme: "chatgpt" });
+    expect(t[1]).toMatchObject({ leaderUsers: 6000, status: "Heating", theme: "whatsapp" });
+    expect(t[2]).toMatchObject({ leader: 'Side "Gem", the bar', leaderUsers: 52000, status: "Taken" });
+    expect(t[3]).toMatchObject({ entrants: 0, score: 0, status: "Dormant", leader: "" });
+  });
+
+  test("a skipped term still gets a score", () => {
+    expect(termsFromCsv(CSV)[1].score).toBeGreaterThan(0);
+  });
+});
+
+describe("score", () => {
+  test("no entrants scores 0, a fresh fast-growing term with followers scores 100", () => {
+    expect(earlyScore(0, 0, 0, 0)).toBe(0);
+    expect(earlyScore(0, 500, 50, 3)).toBe(100);
+  });
+
+  test("older, slower and follower-less each cost points", () => {
+    const base = earlyScore(2, 50, 20, 3);
+    expect(earlyScore(10, 50, 20, 3)).toBeLessThan(base);
+    expect(earlyScore(2, 10, 20, 3)).toBeLessThan(base);
+    expect(earlyScore(2, 50, 0, 3)).toBe(base - 20);
+  });
+
+  test("a lone entrant is not marked down for having no follower", () => {
+    expect(earlyScore(2, 50, 0, 1)).toBe(earlyScore(2, 50, 20, 3));
+  });
+});
+
+describe("status", () => {
+  const s = (o: Partial<Parameters<typeof statusOf>[0]>) => statusOf({ big: 0, reasons: "", entrants: 2, age: 30, pace: 0, ...o });
+  test("each rule, in order of precedence", () => {
+    expect(s({ big: 1, age: 1 })).toBe("Taken");
+    expect(s({ reasons: "spam pattern: 9 entrants, median 3 users", entrants: 9 })).toBe("Suspected spam");
+    expect(s({ entrants: 0 })).toBe("Dormant");
+    expect(s({ reasons: "noise: nobody has users", age: 1 })).toBe("Dormant");
+    expect(s({ entrants: 12, age: 1 })).toBe("Crowded");
+    expect(s({ reasons: "crowded: 6 entrants", age: 1 })).toBe("Crowded");
+    expect(s({ age: 7 })).toBe("New");
+    expect(s({ age: 8, pace: 10 })).toBe("Heating");
+    expect(s({ age: 8, pace: 9 })).toBe("Dormant");
+  });
+});
+
+describe("theme", () => {
+  test("the product name must be a whole word", () => {
+    expect(themeOf("ChatGPT dots")).toBe("chatgpt");
+    expect(themeOf("reclaude helper")).toBe("Other");
+    expect(themeOf("tab sorter")).toBe("Other");
+  });
+});
+
+describe("moves", () => {
+  test("marks first-time terms and status changes, leaves the rest alone", () => {
+    const out = markMoves(
+      [term({ term: "a", status: "Heating" }), term({ term: "b" }), term({ term: "c" })],
+      [term({ term: "a", status: "New" }), term({ term: "b" })],
+    );
+    expect(out.map((t) => t.moved)).toEqual(["Was New yesterday", undefined, "First checked today"]);
+  });
+
+  test("without a previous scan nothing is marked", () => {
+    expect(markMoves([term({})], null)[0].moved).toBeUndefined();
+  });
+});
+
+describe("filters", () => {
+  const all = [
+    term({ term: "claude tabs", status: "New", score: 70, age: 2, pace: 30, theme: "claude" }),
+    term({ term: "gemini notes", status: "Heating", score: 45, age: 20, pace: 80, theme: "gemini" }),
+    term({ term: "claude spam", status: "Suspected spam", score: 30, age: 3, pace: 1, theme: "claude" }),
+    term({ term: "old one", status: "Taken", score: 5, age: 200, pace: 400 }),
+  ];
+  const f = (o: Partial<Filters>): Filters => ({ ...noFilters(), ...o });
+
+  test("spam and dormant terms are off by default", () => {
+    expect(apply(all, noFilters()).map((t) => t.term)).toEqual(["claude tabs", "gemini notes", "old one"]);
+  });
+
+  test("status, score, search and theme combine", () => {
+    expect(apply(all, f({ min: 40 })).length).toBe(2);
+    expect(apply(all, f({ q: " Claude " })).map((t) => t.term)).toEqual(["claude tabs"]);
+    expect(apply(all, f({ theme: "claude", status: ["New", "Suspected spam"] })).length).toBe(2);
+    expect(apply(all, f({ status: [] }))).toEqual([]);
+  });
+
+  test("the map box narrows the result but not the dots the map draws", () => {
+    const boxed = f({ brush: { ...SWEET_SPOT } });
+    expect(apply(all, boxed).map((t) => t.term)).toEqual(["claude tabs"]);
+    expect(applyBase(all, boxed).length).toBe(3);
+  });
+
+  test("a link reproduces the filters", () => {
+    const cases: Filters[] = [
+      noFilters(),
+      f({ status: [], min: 60 }),
+      f({ status: ["Heating", "Dormant"], q: "side panel", theme: "claude" }),
+      f({ brush: { ...SWEET_SPOT } }),
+      f({ brush: { ageMin: 1.5, ageMax: 9, paceMin: 12.3, paceMax: 250 } }),
+    ];
+    for (const c of cases) expect(fromQuery(new URLSearchParams(toQuery(c).toString()))).toEqual(c);
+  });
+
+  test("the default filters add nothing to the address, and junk in it is ignored", () => {
+    expect(toQuery(noFilters()).toString()).toBe("");
+    expect(fromQuery(new URLSearchParams("status=9x1&min=abc&box=1~2"))).toEqual(f({ status: ["Heating"] }));
+  });
+
+  test("the box reads as a rule", () => {
+    expect(brushText(SWEET_SPOT)).toBe("first entrant at most 14 days ago, leader gaining at least 10 users a day");
+  });
+});
+
+describe("more like this", () => {
+  const ref = term({ term: "ref", age: 3, pace: 20, entrants: 2 });
+  test("an identical term matches 100, a very different one near 0", () => {
+    expect(similarity(term({ age: 3, pace: 20, entrants: 2 }), ref)).toBe(100);
+    expect(similarity(term({ age: 90, pace: 2000, entrants: 12 }), ref)).toBe(0);
+  });
+
+  test("ranks closest first and leaves out the reference and terms with no entrants", () => {
+    const out = mostSimilar([ref, term({ term: "far", age: 30 }), term({ term: "near", age: 4 }), term({ term: "empty", entrants: 0 })], ref);
+    expect(out.map((t) => t.term)).toEqual(["near", "far"]);
+    expect(out[0].match).toBeGreaterThan(out[1].match);
+  });
+});
