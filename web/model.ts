@@ -149,28 +149,64 @@ export function plain(t: Term): { now: string; window: string } {
 
 /** A scan day with its terms, newest day first when passed to pickToday. */
 export interface DayTerms { day: string; terms: Term[] }
-export interface Pick3 extends Term { day: string; open: boolean }
+export interface Pick3 extends Term { day: string; open: boolean; fits: boolean }
+
+/** What a visitor said about themselves on the home page. Every field has an "any" value, the default. */
+export interface Prefs {
+  /** products they know (themes); empty = any */
+  themes: string[];
+  /** how long they need to build, as the days that must be left: 0 = any */
+  needDays: number;
+  /** the most extensions they are willing to be up against: Infinity = any */
+  maxRivals: number;
+}
+export const NO_PREFS: Prefs = { themes: [], needDays: 0, maxRivals: Infinity };
+export const hasPrefs = (p: Prefs) => p.themes.length > 0 || p.needDays > 0 || Number.isFinite(p.maxRivals);
+export const fitsPrefs = (t: Term, p: Prefs) =>
+  (!p.themes.length || p.themes.includes(t.theme)) && (daysLeft(t) ?? 0) >= p.needDays && t.entrants <= p.maxRivals;
+
+/** Prefs to and from the text kept in the browser. Anything unreadable becomes "any". */
+export const prefsToText = (p: Prefs) => JSON.stringify({ t: p.themes, d: p.needDays, r: Number.isFinite(p.maxRivals) ? p.maxRivals : null });
+export function prefsFromText(s: string | null): Prefs {
+  try {
+    const o = JSON.parse(s ?? "") as { t?: unknown; d?: unknown; r?: unknown };
+    return {
+      themes: Array.isArray(o.t) ? o.t.filter((x): x is string => typeof x === "string") : [],
+      needDays: typeof o.d === "number" && o.d > 0 ? o.d : 0,
+      maxRivals: typeof o.r === "number" && o.r >= 0 ? o.r : Infinity,
+    };
+  } catch {
+    return { ...NO_PREFS };
+  }
+}
 
 /**
  * The terms most worth building right now: still inside the early window, not taken, crowded or spam,
  * best score first. The newest scan is used first; older scans only fill the places it leaves empty,
- * and only then terms whose window has closed.
+ * and only then terms whose window has closed. With prefs, terms that fit them are taken first, from
+ * any scan, within the open ones and again within the closed ones, and are marked; an open term still
+ * comes before a closed one, and the rest fill what is left, so prefs never leave the list empty.
  */
-export function pickToday(days: DayTerms[], n = 3): Pick3[] {
+export function pickToday(days: DayTerms[], n = 3, prefs: Prefs = NO_PREFS): Pick3[] {
   const buildable = (t: Term) => t.entrants > 0 && (t.status === "New" || t.status === "Heating");
-  const out: Pick3[] = [], seen = new Set<string>();
-  const take = (open: boolean) => {
+  const wanted = hasPrefs(prefs), fit = (t: Term) => wanted && fitsPrefs(t, prefs);
+  const out: Pick3[] = [];
+  const take = (open: boolean, onlyFit: boolean) => {
+    if (out.length >= n) return;
+    const seen = new Set(out.map((t) => t.term));
     for (const { day, terms } of days) {
-      for (const t of [...terms].filter((t) => buildable(t) && (daysLeft(t)! > 0) === open).sort((a, b) => b.score - a.score)) {
+      for (const t of terms.filter((t) => buildable(t) && (daysLeft(t)! > 0) === open && (!onlyFit || fit(t))).sort((a, b) => b.score - a.score)) {
         if (out.length >= n) return;
-        if (!seen.has(t.term)) { seen.add(t.term); out.push({ ...t, day, open }); }
+        if (!seen.has(t.term)) { seen.add(t.term); out.push({ ...t, day, open, fits: fit(t) }); }
       }
       // a term seen on a newer day is not offered again from an older one, whatever became of it
       for (const t of terms) seen.add(t.term);
     }
   };
-  take(true);
-  if (out.length < n) { seen.clear(); for (const t of out) seen.add(t.term); take(false); }
+  if (wanted) take(true, true);
+  take(true, false);
+  if (wanted) take(false, true);
+  take(false, false);
   return out;
 }
 

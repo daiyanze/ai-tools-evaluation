@@ -194,3 +194,6 @@ svg text{fill:var(--text-secondary);font-size:11px;font-family:var(--sans)}
 .flow li::before{content:counter(s);width:1.4rem;height:1.4rem;border-radius:50%;border:1.5px solid var(--accent);color:var(--accent);display:grid;place-items:center;font:650 .75rem var(--mono)}
 .flow li+li{margin-left:.5rem}.flow li:not(:last-child)::after{content:"→";margin-left:.6rem;color:var(--axis)}
 form.grow{flex:1 1 320px}
+.prefs{margin:1rem 0 .75rem}.pick.fit{border-color:var(--accent)}.pick.fit .rank{background:var(--accent);color:var(--on-accent)}
+.picks{margin-top:0}button:disabled{opacity:.45;cursor:default}
+#hfit{display:inline-block;min-width:6.5rem;text-align:right}
