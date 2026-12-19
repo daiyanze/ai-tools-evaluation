@@ -9,6 +9,7 @@
     "scan": "bun run scripts/scan.ts",
     "judge": "bun run scripts/judge.ts",
     "notify": "bun run scripts/notify.ts",
+    "health": "bun run scripts/health.ts",
     "extra": "bun run scripts/extra.ts",
     "d1": "bun run scripts/d1.ts",
     "backfill": "bun run scripts/backfill.ts",

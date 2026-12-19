@@ -18,5 +18,8 @@
   // The extension pages read the scan's database (src/items.ts). No id here: wrangler finds the database by its name
   // when it deploys, and `bun run d1` creates it on the first scan.
   "d1_databases": [{ "binding": "DB", "database_name": "nichedawn" }],
+  // 09:30 JST, three hours after the scan starts: the Worker checks that today's results are in D1 and
+  // says so when they are not (src/watch.ts)
+  "triggers": { "crons": ["30 0 * * *"] },
   "observability": { "enabled": true }
 }

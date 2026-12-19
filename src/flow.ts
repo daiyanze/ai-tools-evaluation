@@ -1,6 +1,6 @@
 /** The order of the scan (scripts/scan.ts runs it). */
 import { SCAN } from "./config";
-import { batches, diff, evidence, finish, findTerms, planRefresh, report, saveRefresh, start, type Ctx, type Job } from "./pipeline";
+import { batches, diff, evidence, finish, findTerms, health, planRefresh, report, saveRefresh, sentinels, start, type Ctx, type Job } from "./pipeline";
 
 export interface Runner {
   /** A named step (timed and logged). */
@@ -11,6 +11,8 @@ export interface Runner {
 
 export async function runScan(r: Runner, c: Ctx) {
   const t0 = Date.now();
+  // first of all: does the store still read the way the parser expects? (health.ts)
+  await r.step("sentinels", () => sentinels(c));
   const s = await r.step("start", () => start(c));
   const job = (kind: Job["kind"], k: number, urls?: string[]): Job => ({ run: c.run, day: c.day, kind, k, urls });
   const nShard = batches(s.shards.length, SCAN.shardsPerBatch);
@@ -21,12 +23,15 @@ export async function runScan(r: Runner, c: Ctx) {
   const t = await r.step("terms", () => findTerms(c, nDet));
   const nLook = batches(t.lookups, SCAN.detailsPerBatch);
   if (nLook) await r.dispatch("lookup", Array.from({ length: nLook }, (_, k) => job("lookup", k)));
-  await r.step("evidence", () => evidence(c, nDet, nLook, { new: d.new, gone: d.gone, ids: d.ids, fresh: t.fresh, prev: s.prev }, t.cats));
+  const ev = await r.step("evidence", () => evidence(c, nDet, nLook, { new: d.new, gone: d.gone, ids: d.ids, fresh: t.fresh, prev: s.prev }, t.cats));
   const meta = await r.step("report", () => report(c));
   // the day's results are written; now the rolling re-read of the rest of the store (bounded, see REFRESH)
-  const nRef = batches((await r.step("refresh plan", () => planRefresh(c))).refresh, SCAN.detailsPerBatch);
+  const planned = (await r.step("refresh plan", () => planRefresh(c))).refresh;
+  const nRef = batches(planned, SCAN.detailsPerBatch);
   if (nRef) await r.dispatch("refresh", Array.from({ length: nRef }, (_, k) => job("refresh", k)));
-  await r.step("refresh save", () => saveRefresh(c, nRef));
+  const ref = await r.step("refresh save", () => saveRefresh(c, nRef));
+  const h = await r.step("health", () => health(c, { details: { pages: Math.min(d.new, SCAN.maxNew), errors: t.detailErrors },
+    lookups: { pages: ev.lookups + ev.lookupErrors, errors: ev.lookupErrors }, refresh: { pages: planned, ...ref } }));
   await r.step("finish", () => finish(c));
-  return { ...meta, seconds: Math.round((Date.now() - t0) / 1000) };
+  return { ...meta, seconds: Math.round((Date.now() - t0) / 1000), health: h };
 }

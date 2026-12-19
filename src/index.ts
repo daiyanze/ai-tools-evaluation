@@ -6,6 +6,7 @@
  *
  * Besides the files: /api/check?term= (the instant check, live.ts), /api/items?q= and /api/item?id=
  * (extensions by name or id, from D1: items.ts), /api/board?kind= (new, gone and rising extensions, from D1: boards.ts), /feed.xml (alerts, alerts.ts) and /mcp (mcp.ts).
+ * Once a day a cron trigger checks that the scan arrived (watch.ts).
  */
 import { atom, type Alert } from "./alerts";
 import { prototypePrompt, type Brief } from "./brief";
@@ -17,8 +18,9 @@ import { checkTerm, CheckError, cleanTerm, type CheckDeps, type CheckResult } fr
 import { handleMcp, type Tool } from "./mcp";
 import { parseNames } from "./names";
 import type { DayData, DayMeta, Item, TermIndex } from "./types";
+import { watch, type WatchEnv } from "./watch";
 
-export interface Env {
+export interface Env extends WatchEnv {
   ASSETS: Fetcher;
   VIEW_PASSWORD?: string;
   /** "off": the instant check reads no store pages and answers from the catalog only */
@@ -199,5 +201,9 @@ export default {
     // a missing data file is a 404, not the app shell
     if (url.pathname.startsWith("/data/")) return (await file(env, url.origin, url.pathname)) ?? new Response("Not found", { status: 404 });
     return env.ASSETS.fetch(req);
+  },
+  /** The cron trigger (wrangler.jsonc): is today's scan in the database? (watch.ts) */
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(watch(env));
   },
 } satisfies ExportedHandler<Env>;

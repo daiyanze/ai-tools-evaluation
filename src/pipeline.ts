@@ -9,6 +9,7 @@
 import { BUILT, GAP, REFRESH, SCAN, WATCH_TERMS } from "./config";
 import { COLS as ITEM_COLS, row as itemRow } from "./backfill";
 import { due } from "./refresh";
+import { dayHealth, sentinelFaults, sentinelVerdict, shrinkFault, SENTINELS, type DayCounts, type Sentinel, type SentinelResult } from "./health";
 import { makeBrief, type Brief } from "./brief";
 import { csv, parseCsv } from "./csv";
 import { blobs, parseItems, shardEntries, shardUrls, slugName } from "./cws";
@@ -109,6 +110,35 @@ function storePage(html: string, url: string) {
 const getPage = (c: Ctx, url: string) => get(c, url, (h) => void storePage(h, url));
 
 // ---------------------------------------------------------------- start and batches
+
+/**
+ * Read the sentinels (health.ts) and stop the scan when they do not read as known: either the store is
+ * refusing us or its pages changed, and in both cases the day's numbers would be wrong.
+ */
+export async function sentinels(c: Ctx, list: Sentinel[] = SENTINELS) {
+  const results = await pool(list.map((s) => async (): Promise<SentinelResult> => {
+    const url = `${c.base}/detail/x/${s.id}?hl=en`;
+    try {
+      return { id: s.id, name: s.name, faults: sentinelFaults(s, parseItems(await get(c, url, (h) => void storePage(h, url), 2)).get(s.id)) };
+    } catch (e) {
+      return { id: s.id, name: s.name, fetchError: String(e instanceof Error ? e.message : e).slice(0, 160), faults: [] };
+    }
+  }));
+  const done = results.map((r, i) => r ?? { id: list[i].id, name: list[i].name, fetchError: "failed", faults: [] });
+  const fault = sentinelVerdict(done);
+  if (fault) throw new Error(fault);
+  return { sentinels: done.length, good: done.filter((r) => !r.fetchError && !r.faults.length).length };
+}
+
+/** Write runs/<day>/health.json: the day's problems, if any (health.ts). The workflow fails on them after saving. */
+export async function health(c: Ctx, counts: Omit<DayCounts, "ids" | "prevIds">) {
+  const days = await getJson<Record<string, DayMeta>>(c.store, "index/days.json", {});
+  const meta = days[c.day];
+  if (!meta) throw new Error(`no results for ${c.day}`);
+  const h = dayHealth(c.day, { ids: meta.ids, prevIds: days[meta.prev]?.ids ?? 0, ...counts });
+  await putJson(c.store, `runs/${c.day}/health.json`, h);
+  return { ok: h.ok, problems: h.problems, notes: h.notes };
+}
 
 export async function start(c: Ctx) {
   const shards = shardUrls(await get(c, `${c.base}/sitemap`)).map((u) => u.replace("https://chromewebstore.google.com", c.base));
@@ -232,6 +262,8 @@ export async function diff(c: Ctx, nShardBatches: number, prev: string) {
   const oldText = prev ? await c.store.getText(`snap/${prev}.txt`) : null;
   if (oldText) {
     const old = parseSnapshot(oldText);
+    const shrunk = shrinkFault(cur.size, old.size);
+    if (shrunk) throw new Error(shrunk);
     neu = ids.filter((i) => !old.has(i));
     for (const i of old.keys()) if (!cur.has(i)) gone.push(i);
   }

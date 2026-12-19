@@ -41,3 +41,6 @@ jobs:
       - name: Save to D1
         if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
         run: bun run d1 data
+      - name: Health
+        # after saving: fails the run (GitHub then e-mails the owner) when the day had problems, see src/health.ts
+        run: bun run health data
