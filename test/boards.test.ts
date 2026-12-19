@@ -86,3 +86,19 @@ test("running a day again keeps the readings other jobs wrote for that day", asy
   for (let run = 0; run < 2; run++) d.exec(usersSql("2026-12-19", new Map([[id("b"), 5]])).join("\n"));
   expect(d.query("SELECT id, users FROM users ORDER BY id").all()).toEqual([{ id: id("a"), users: 77 }, { id: id("b"), users: 5 }]);
 });
+
+test("a database the scan has not given the store-wide tables yet: the query fails, the tables are made, it answers", async () => {
+  const { ensureTables, missingTable } = await import("../src/items");
+  const d = new Database(":memory:");
+  d.exec(SCHEMA); // what the daily import made before the store-wide tables existed
+  d.exec("DROP TABLE users");
+  d.exec("INSERT INTO days (day) VALUES ('2026-12-19')");
+  d.exec(`INSERT INTO new_items (day, id, name, users) VALUES ('2026-12-19','${id("a")}','Only In New',7)`);
+  const db: Db = { prepare: (sql) => ({ bind: (...v) => ({ all: async <T>() => ({ results: d.query(sql).all(...(v as string[])) as T[] }) }) }) };
+  const err = await newBoard(db, 7).catch((e) => e);
+  expect(missingTable(err)).toBe(true);
+  await ensureTables(db);
+  expect((await newBoard(db, 7)).rows.map((r) => r.name)).toEqual(["Only In New"]);
+  expect((await goneBoard(db, 7)).rows).toEqual([]);
+  expect((await risingBoard(db, "gain")).rows).toEqual([]);
+});

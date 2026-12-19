@@ -12,7 +12,7 @@ import { prototypePrompt, type Brief } from "./brief";
 import { CHECK, SCAN, USER_AGENT } from "./config";
 import { parseItems } from "./cws";
 import { board } from "./boards";
-import { ItemError, itemPage, searchItems, type Db } from "./items";
+import { ensureTables, ItemError, itemPage, missingTable, searchItems, type Db } from "./items";
 import { checkTerm, CheckError, cleanTerm, type CheckDeps, type CheckResult } from "./live";
 import { handleMcp, type Tool } from "./mcp";
 import { parseNames } from "./names";
@@ -44,13 +44,25 @@ async function cached(req: Request, ctx: ExecutionContext | undefined, make: () 
 async function items(req: Request, url: URL, env: Env, ctx?: ExecutionContext): Promise<Response> {
   const db = env.DB;
   if (!db) return Response.json({ error: "The extension database is not connected." }, { status: 503 });
-  try {
+  const answer = async () => {
     if (url.pathname === "/api/board") return await cached(req, ctx, () => board(db, url.searchParams.get("kind") ?? "", url.searchParams.get("days") ?? "", url.searchParams.get("sort") ?? ""));
     if (url.pathname === "/api/items") return await cached(req, ctx, async () => ({ items: await searchItems(db, url.searchParams.get("q") ?? "") }));
     return await cached(req, ctx, () => itemPage(db, url.searchParams.get("id") ?? ""));
+  };
+  try {
+    try {
+      return await answer();
+    } catch (e) {
+      // deployed before the scan made the store-wide tables: make them (empty) and answer again
+      if (!missingTable(e)) throw e;
+      await ensureTables(db);
+      return await answer();
+    }
   } catch (e) {
     if (e instanceof ItemError) return Response.json({ error: e.message }, { status: 400 });
-    throw e;
+    // say what the database said: the page shows it, where a bare 500 would say nothing
+    console.error(e);
+    return Response.json({ error: `The database could not answer: ${String((e as Error)?.message ?? e).slice(0, 300)}` }, { status: 500 });
   }
 }
 
