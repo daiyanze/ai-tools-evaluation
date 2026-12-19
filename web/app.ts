@@ -167,7 +167,6 @@ async function overview() {
   const sum = (k: "go" | "watch") => ds.reduce((a, d) => a + (days[d][k] || 0), 0);
   title("Scan log");
   app.innerHTML = `<h1>Scan log</h1>
-<p class="sub">Latest run: <a href="/day/${latest}">${latest}</a></p>
 ${tiles([["", fmt(m.new), `new extensions on ${latest}`], ["", ds.length, "days scanned"], ["go", sum("go"), "GO terms, all days"], ["watch", sum("watch"), "WATCH terms, all days"]])}
 <div class="fbar"><label for="day">Open a day</label><select id="day">${[...ds].reverse().map((d) => `<option>${d}</option>`).join("")}</select>
 <label for="from">or list days from</label><input type="date" id="from" min="${ds[0]}" max="${latest}" value="${ds[0]}">
@@ -204,18 +203,17 @@ ${details("Entrants table", ["extension", "users", "days"], rows.map((r) => [r.n
   });
   const vt = d.verdicts.map((v) => `<tr><td>${verdictChip(v.verdict)}</td><td class="n">${v.score}</td><td><a class="t" href="/term?t=${q(v.term)}">${esc(v.term)}</a></td><td>${esc(v.reasons)}</td><td>${esc(v.leader)}</td></tr>`);
   title(`Scan of ${day}`);
-  app.innerHTML = `<div class="phead"><div><h1>Scan of ${day}${help(`Compared with the snapshot of ${esc(m.prev || "n/a")}; details read for ${fmt(m.fresh)} new extensions. Charts: each dot is an extension with the term in its name, launched in the last 120 days (log scale). The verdict table lists GO and WATCH, then the best 30 SKIPs.`)}</h1>
-<p class="sub">vs ${esc(m.prev || "n/a")}</p></div>
+  app.innerHTML = `<div class="phead"><div><h1>Scan of ${day}${help(`Compared with the snapshot of ${esc(m.prev || "n/a")}; details read for ${fmt(m.fresh)} new extensions. Charts: each dot is an extension with the term in its name, launched in the last 120 days (log scale). The verdict table lists GO and WATCH, then the best 30 SKIPs.`)}</h1></div>
 <div class="right">${prev ? `<a class="btn mono" href="/day/${prev}">← ${prev}</a>` : ""}${next ? `<a class="btn mono" href="/day/${next}">${next} →</a>` : ""}<a class="btn" href="/terms?day=${day}">Explore terms</a></div></div>
 ${tiles([["", fmt(m.new), "new extensions since the last snapshot"], ["", fmt(m.checked), "terms checked"], ["go", m.go, "GO: build now"], ["watch", m.watch, "WATCH: look by hand"]])}
 <h2>GO and WATCH terms</h2>
-<div class="legend"><span><i style="--dot:var(--series-2)"></i>leader</span><span><i style="--dot:var(--series-1)"></i>other entrants</span><span>right = newer · up = more users</span></div>
+<div class="legend"><span><i style="--dot:var(--series-2)"></i>leader</span><span><i style="--dot:var(--series-1)"></i>other entrants</span></div>
 <div class="grid2">${cards.join("") || "<p class='meta'>Nothing passed on this day.</p>"}</div>
 <div class="grid2"><div><h2>New extensions by category</h2><div class="card">${hbars(d.cats)}
 ${details("Table", ["category", "new"], d.cats.map(([c, n]) => [c, fmt(n)]), [1])}</div></div></div>
 ${gapsBlock(d, { esc, fmt })}
 <h2>Verdicts</h2>
-<p class="sub">Files: <a href="/data/runs/${day}/judged.csv">judged.csv</a> · <a href="/data/runs/${day}/report.csv">report.csv</a> · <a href="/data/runs/${day}/summary.md">summary.md</a> · <a href="/data/runs/${day}/new.csv">new extensions</a> · <a href="/data/runs/${day}/new.txt">new ids</a></p>
+<p class="meta"><a href="/data/runs/${day}/judged.csv">judged.csv</a> · <a href="/data/runs/${day}/report.csv">report.csv</a> · <a href="/data/runs/${day}/summary.md">summary.md</a> · <a href="/data/runs/${day}/new.csv">new extensions</a> · <a href="/data/runs/${day}/new.txt">new ids</a></p>
 <div class="card scroll"><table><thead><tr><th>verdict</th><th class="n">score</th><th>term</th><th>why</th><th>leader (users, days)</th></tr></thead><tbody id="vtb"></tbody></table><div id="vtp"></div></div>`;
   pager(document.getElementById("vtb")!, document.getElementById("vtp")!).set(vt);
   bindTips(app);
@@ -452,7 +450,7 @@ load<Days>("/data/index/days.json").then((days) => {
     return `<a href="/day/${d}" style="--c:var(--sh${x.go ? 3 : n > 1 ? 2 : n ? 1 : 0})" aria-label="Scan of ${d}" data-v="${d}" data-l="${fmt(x.new)} new extensions, ${x.go || 0} to build, ${x.watch || 0} to watch"></a>`;
   };
   box.innerHTML = `<div class="cells">${"<i></i>".repeat(SLOTS - ds.length)}${ds.map(cell).join("")}</div>
-<a href="/day/${latest}"><b>Scan of ${latest.slice(5)}</b><br>${fmt(m.checked)} terms checked, ${calls(m)} worth a look</a>`;
+<a href="/day/${latest}">Scan of ${latest.slice(5)}</a>`;
   document.getElementById("nterms")!.textContent = m.checked ? String(m.checked) : "";
   bindTips(box);
 }).catch(() => { /* the page itself reports a data error */ });

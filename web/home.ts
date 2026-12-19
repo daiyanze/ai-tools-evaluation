@@ -21,7 +21,7 @@ export async function homePage({ app, esc, fmt, loadJson }: Ctx) {
   document.title = "Nichedawn: what to build today";
   const days = await loadJson<Record<string, DayMeta>>("/data/index/days.json");
   const ds = Object.keys(days).sort().reverse().slice(0, LOOK_BACK);
-  const head = `<div class="hero"><h1>What to build today${help("<p><b>Build now</b>, <b>Watch</b> or <b>Skip</b> is the scan\u2019s call for a term, made from three signs: <b>Demand</b> (is the leading extension gaining users), <b>Room</b> (how small or weak the biggest one still is) and <b>Timing</b> (days left before a new launch counts as late).</p><p>The odds line counts what became of earlier launches that were as late as yours would be. Every call is kept and read again 7, 30 and 90 days later on the track record.</p><p>All of it is read off public store pages. User counts are rounded by the store, and reviews are not read.</p>")}</h1><p class="sub">One call per term, with the evidence. No tables to dig through.</p></div>`;
+  const head = `<div class="hero"><h1>What to build today${help("<p><b>Build now</b>, <b>Watch</b> or <b>Skip</b> is the scan\u2019s call for a term, made from three signs: <b>Demand</b> (is the leading extension gaining users), <b>Room</b> (how small or weak the biggest one still is) and <b>Timing</b> (days left before a new launch counts as late).</p><p>The odds line counts what became of earlier launches that were as late as yours would be. Every call is kept and read again 7, 30 and 90 days later on the track record.</p><p>All of it is read off public store pages. User counts are rounded by the store, and reviews are not read.</p>")}</h1></div>`;
   if (!ds.length) return void (app.innerHTML = head + "<p class='meta'>No finished scan yet.</p>");
 
   const loaded: DayTerms[] = (await Promise.all(ds.map(async (day) => {
@@ -74,7 +74,6 @@ ${themes.length ? `<div class="frow"><span class="lab">I know</span><span class=
 <span class="right"><span id="hfit" class="meta small mono" aria-live="polite"></span><button type="button" id="hreset">Reset</button></span></div></div>
 <div id="picks"></div>
 ${score}
-<ol class="flow" aria-label="How to use a pick"><li>Read the call</li><li>Copy the prompt</li><li>Paste into Claude Code or Cursor</li></ol>
 <div class="fbar"><form id="hcheck" class="acts grow"><input type="search" id="hq" placeholder="Check your own idea, e.g. youtube transcript export" aria-label="A term to check" required><button type="submit">Check</button></form>
 <span class="right"><a class="btn" href="/terms">All ${total ? fmt(total) + " " : ""}terms</a><a class="btn" href="/week">This week</a></span></div>`;
 
