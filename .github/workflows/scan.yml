@@ -1,8 +1,8 @@
 name: scan
-# Daily scan at 07:30 JST. Results go to the private data repository (first copy) and to D1 (second copy).
+# Daily scan at 06:30 JST (it must be done, re-read included, before deploy.yml runs at 08:00). Results go to the private data repository (first copy) and to D1 (second copy).
 on:
   schedule:
-    - cron: "30 22 * * *"
+    - cron: "30 21 * * *"
   workflow_dispatch:
 concurrency: scan
 jobs:

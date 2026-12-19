@@ -43,7 +43,7 @@ export interface Ctx {
   run: string;
 }
 
-/** Today in Tokyo (the scan runs at 07:30 JST, which is still yesterday in UTC). */
+/** Today in Tokyo (the scan runs at 06:30 JST, which is still yesterday in UTC). */
 export const today = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
 export const batches = (n: number, size: number) => Math.ceil(n / size);
 const tmp = (c: { run: string }, ...p: (string | number)[]) => ["tmp", c.run, ...p].join("/");

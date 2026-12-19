@@ -91,7 +91,7 @@ For each term the scan looks up the extensions whose name contains it (from the 
 
 | When (JST) | What | Where |
 | --- | --- | --- |
-| 07:30 | `bun run scan` runs the whole scan | GitHub Actions, [`scan.yml`](.github/workflows/scan.yml) |
+| 06:30 | `bun run scan` runs the whole scan, then the rolling re-read | GitHub Actions, [`scan.yml`](.github/workflows/scan.yml) |
 | right after | results committed to the private data repository | `daiyanze/nichedawn-data` |
 | right after | the same day written to Cloudflare D1 | database `nichedawn` |
 | 08:00 | extra data taken in (if any), pages rebuilt and deployed | Worker `nichedawn`, [`deploy.yml`](.github/workflows/deploy.yml) |
