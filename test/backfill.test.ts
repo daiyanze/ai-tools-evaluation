@@ -5,7 +5,7 @@ import { parseCsv } from "../src/csv";
 
 const id = (c: string) => c.repeat(32);
 const read = (c: string, name: string, users: number | null, day: string): Read =>
-  ({ id: id(c), name, users, rating: 4.5, nr: 10, cat: "productivity/tools", site: null, created: 1_700_000_000, updated: 1_750_000_000, pub: { id: "u1", name: "P" }, read: day });
+  ({ id: id(c), name, users, rating: 4.5, nr: 10, cat: "productivity/tools", site: null, created: 1_700_000_000, updated: 1_750_000_000, pub: { id: "u1", name: "P" }, desc: "Does a thing", read: day });
 
 describe("backfill", () => {
   test("items.jsonl: the last line of an id wins and a cut line is skipped", () => {
@@ -18,7 +18,7 @@ describe("backfill", () => {
     const first = shardFiles([read("a", "It's, a name", 5, "2026-12-19"), read("b", "B", null, "2026-12-19")]);
     expect(Object.keys(first)).toEqual(["backfill/items-a.csv", "backfill/items-b.csv"]);
     const rows = parseCsv(first["backfill/items-a.csv"]);
-    expect(rows[1]).toEqual([id("a"), "It's, a name", "5", "4.5", "10", "productivity/tools", "2023-11-14", "2025-06-15", "", "u1", "2026-12-19"]);
+    expect(rows[1]).toEqual([id("a"), "It's, a name", "5", "4.5", "10", "productivity/tools", "2023-11-14", "2025-06-15", "", "u1", "Does a thing", "2026-12-19"]);
     const again = shardFiles([read("a", "Renamed", 9, "2026-12-25")], first);
     expect(parseCsv(again["backfill/items-a.csv"])[1][1]).toBe("Renamed");
     expect(again["backfill/items-b.csv"]).toBe(first["backfill/items-b.csv"]);

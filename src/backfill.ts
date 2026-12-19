@@ -31,10 +31,11 @@ export function parseReads(text: string): Map<string, Read> {
   return out;
 }
 
-export const COLS = ["id", "name", "users", "rating", "ratings", "category", "created", "updated", "site", "publisher", "read"] as const;
+export const COLS = ["id", "name", "users", "rating", "ratings", "category", "created", "updated", "site", "publisher", "summary", "read"] as const;
+const READ = COLS.indexOf("read");
 const iso = (t: number | null | undefined) => (t ? new Date(t * 1000).toISOString().slice(0, 10) : "");
 export const row = (x: Read): (string | number)[] =>
-  [x.id, x.name, x.users ?? "", x.rating ?? "", x.nr ?? "", x.cat ?? "", iso(x.created), iso(x.updated), x.site ?? "", x.pub?.id ?? "", x.read];
+  [x.id, x.name, x.users ?? "", x.rating ?? "", x.nr ?? "", x.cat ?? "", iso(x.created), iso(x.updated), x.site ?? "", x.pub?.id ?? "", x.desc ?? "", x.read];
 
 /**
  * The files for the data repository: one CSV per first letter of the id (16 files of a few MB each, where
@@ -48,7 +49,7 @@ export function shardFiles(reads: Iterable<Read>, old: Record<string, string> = 
     if (!ID.test(id)) return;
     const m = by.get(id[0]) ?? by.set(id[0], new Map()).get(id[0])!;
     const was = m.get(id);
-    if (!was || String(was[10]) <= String(r[10])) m.set(id, r);
+    if (!was || String(was[READ]) <= String(r[READ])) m.set(id, r);
   };
   for (const text of Object.values(old)) for (const r of parseCsv(text).slice(1)) if (r.length >= COLS.length) put(r);
   for (const x of reads) put(row(x));
@@ -59,7 +60,7 @@ export function shardFiles(reads: Iterable<Read>, old: Record<string, string> = 
 
 export const ITEMS_SCHEMA = `
 CREATE TABLE IF NOT EXISTS items (id TEXT PRIMARY KEY, name TEXT, users INTEGER, rating REAL, ratings INTEGER, category TEXT,
-  created TEXT, updated TEXT, site TEXT, publisher TEXT, read TEXT);
+  created TEXT, updated TEXT, site TEXT, publisher TEXT, summary TEXT, read TEXT);
 CREATE INDEX IF NOT EXISTS items_created ON items (created);
 CREATE TABLE IF NOT EXISTS users (id TEXT, day TEXT, users INTEGER, PRIMARY KEY (id, day));
 `;
@@ -82,7 +83,7 @@ export function itemsSql(reads: Iterable<Read>, perFile = 20_000): string[] {
       const part = rows.slice(i, i + 50);
       sql.push(`INSERT INTO items (${COLS.join(",")}) VALUES\n${part.map((x) => `(${row(x).map(lit).join(",")})`).join(",\n")}\n` +
         `ON CONFLICT (id) DO UPDATE SET name=excluded.name, users=excluded.users, rating=excluded.rating, ratings=excluded.ratings, category=excluded.category,` +
-        ` created=excluded.created, updated=excluded.updated, site=excluded.site, publisher=excluded.publisher, read=excluded.read WHERE excluded.read >= items.read;`);
+        ` created=excluded.created, updated=excluded.updated, site=excluded.site, publisher=excluded.publisher, summary=excluded.summary, read=excluded.read WHERE excluded.read >= items.read;`);
       const counted = part.filter((x) => typeof x.users === "number");
       if (counted.length) sql.push(`INSERT OR IGNORE INTO users (id, day, users) VALUES\n${counted.map((x) => `(${lit(x.id)},${lit(x.read)},${x.users})`).join(",\n")};`);
     }

@@ -232,7 +232,7 @@ CI ([`ci.yml`](.github/workflows/ci.yml)) runs the typecheck, the tests and the 
 | `runs/<day>/` | `evidence.json` (the extensions found for each term), `report.csv`, `judged.csv`, `new.csv` (every new extension with details), `summary.md`, `new.txt`, `gaps.json` (openings), `briefs.json`, `day.json` | 30 days |
 | `extra/<day>.json` | optional extra evidence, `{ "<term>": [Item, ...] }` | as written |
 | `index/days.json`, `index/terms.json`, `index/wins.json` | what the overview, trends and Wins pages read | 90 days |
-| `backfill/items-<a..p>.csv` | every extension read by `bun run backfill`: name, users, rating, category, created, updated, site, publisher id, day read | until the next backfill |
+| `backfill/items-<a..p>.csv` | every extension read by `bun run backfill`: name, users, rating, category, created, updated, site, publisher id, the one-line summary, day read | until the next backfill |
 
 D1 tables: `days`, `judged`, `report`, `new_items`, `entrants`, `gaps`, `extra_items` for the extra data source, and `items` (one row per extension, filled by the backfill).
 
