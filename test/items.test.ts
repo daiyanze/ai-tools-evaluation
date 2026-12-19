@@ -49,6 +49,7 @@ describe("search", () => {
   test("every word must be in the name; the biggest come first, those without a count last", async () => {
     const hits = await searchItems(seeded(), "export CLAUDE");
     expect(hits.map((h) => h.id)).toEqual([id("a"), id("b"), id("d")]);
+    for (const h of hits) expect(h.read).toMatch(/^\d{4}-\d{2}-\d{2}$/); // the day the count was read
   });
   test("an id finds that extension", async () => {
     expect((await searchItems(seeded(), id("c"))).map((h) => h.name)).toEqual(["Tab Sorter"]);

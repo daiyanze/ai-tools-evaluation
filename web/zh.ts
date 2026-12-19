@@ -58,7 +58,7 @@ const PHRASES: Record<string, string> = {
 
   // ---- store activity
   "Store activity": "全店动态", "New listings": "新上架", "Left the store": "已下架", "Rising": "上涨", "Latest scan": "最近一次扫描", "7 days": "7 天", "30 days": "30 天",
-  "Most users gained": "涨用户最多", "Fastest growth": "涨得最快", "listed": "列入名单", "missing since": "消失于", "gained": "新增", "growth": "涨幅", "a day": "每天", "between": "两次读数",
+  "Most users gained": "涨用户最多", "Fastest growth": "涨得最快", "listed": "列入名单", "read on": "读取于", "missing since": "消失于", "gained": "新增", "growth": "涨幅", "a day": "每天", "between": "两次读数",
   "No extension has two readings close enough to compare yet.": "还没有插件有两次间隔够近、可以比较的读数。",
 
   // ---- home

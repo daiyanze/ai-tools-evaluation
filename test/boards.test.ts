@@ -45,6 +45,8 @@ test("new: the window counts back from the latest scan; the newest known count s
   const day = await newBoard(seeded(), 1);
   expect(day.from).toBe("2026-12-19");
   expect(day.rows.map((r) => [r.name, r.users])).toEqual([["Fresh Riser", 900], ["Just Listed", null]]);
+  // every count comes with the day it was read
+  for (const r of day.rows) expect(r.read).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   const week = await newBoard(seeded(), 7);
   expect(week.total).toBe(3);
   expect(week.rows.map((r) => r.name)).toEqual(["Fresh Riser", "Yesterday", "Just Listed"]);
@@ -56,6 +58,7 @@ test("gone: biggest first; one read again since is listed again; one never read 
   expect(b.total).toBe(4);
   expect(b.rows.map((r) => r.name)).toEqual(["Really Gone", "Small Gone"]);
   expect((b.rows[0] as GoneRow).day).toBe("2026-12-18");
+  expect((b.rows[0] as GoneRow).read <= (b.rows[0] as GoneRow).day).toBe(true);
 });
 
 test("rising: the two latest readings, when the latest is recent, higher, and the gap is short", async () => {
