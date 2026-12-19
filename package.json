@@ -11,6 +11,8 @@
     "notify": "bun run scripts/notify.ts",
     "extra": "bun run scripts/extra.ts",
     "d1": "bun run scripts/d1.ts",
+    "backfill": "bun run scripts/backfill.ts",
+    "backfill:import": "bun run scripts/backfill-import.ts",
     "dev": "bun run build && wrangler dev",
     "deploy": "bun run build && wrangler deploy"
   },

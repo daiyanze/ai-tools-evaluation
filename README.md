@@ -155,6 +155,20 @@ bun run judge [DATA_DIR] [--day YYYY-MM-DD]
 bun run notify [DATA_DIR] [--day YYYY-MM-DD] [--dry]
 ```
 
+### Backfill: read the whole store once
+
+The daily scan only reads extensions that are new or that match a term, so it knows the launch date and full name of a small part of the store. The backfill reads the detail page of every extension once, on your own machine:
+
+```sh
+# read every extension into ./backfill (about 415,000 pages, 4 at a time; roughly half a day)
+bun run backfill [OUT_DIR] [--limit N] [--connections N]
+
+# copy the result into the data repository's checkout and into D1
+bun run backfill:import [OUT_DIR] [DATA_DIR] [--local] [--no-d1] [--no-data]
+```
+
+`backfill` can be stopped with Ctrl-C and run again: it goes on where it stopped, and tries failed pages again. Each page read is one line in `OUT_DIR/items.jsonl`; ids the store no longer shows go to `OUT_DIR/gone.txt`. It stops by itself after 40 failed pages in a row. `backfill:import` writes `DATA_DIR/backfill/items-<a..p>.csv` (commit and push the data repository yourself) and fills the D1 tables `items` and `users`; it needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` unless `--local` or `--no-d1` is given. Both keep the newer reading of an extension, so importing twice is safe.
+
 To preview with real data, clone the data repository and point `DATA_DIR` at it.
 
 ### Tests
@@ -218,8 +232,9 @@ CI ([`ci.yml`](.github/workflows/ci.yml)) runs the typecheck, the tests and the 
 | `runs/<day>/` | `evidence.json` (the extensions found for each term), `report.csv`, `judged.csv`, `new.csv` (every new extension with details), `summary.md`, `new.txt`, `gaps.json` (openings), `briefs.json`, `day.json` | 30 days |
 | `extra/<day>.json` | optional extra evidence, `{ "<term>": [Item, ...] }` | as written |
 | `index/days.json`, `index/terms.json`, `index/wins.json` | what the overview, trends and Wins pages read | 90 days |
+| `backfill/items-<a..p>.csv` | every extension read by `bun run backfill`: name, users, rating, category, created, updated, site, publisher id, day read | until the next backfill |
 
-D1 tables: `days`, `judged`, `report`, `new_items`, `entrants`, `gaps`, and `extra_items` for the extra data source.
+D1 tables: `days`, `judged`, `report`, `new_items`, `entrants`, `gaps`, `extra_items` for the extra data source, and `items` (one row per extension, filled by the backfill).
 
 ### Extra data source
 
