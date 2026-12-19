@@ -66,6 +66,8 @@ CREATE INDEX IF NOT EXISTS items_users ON items (users);
 CREATE INDEX IF NOT EXISTS items_publisher ON items (publisher);
 CREATE TABLE IF NOT EXISTS users (id TEXT, day TEXT, users INTEGER, PRIMARY KEY (id, day));
 CREATE TABLE IF NOT EXISTS items_gone (id TEXT PRIMARY KEY, day TEXT);
+CREATE INDEX IF NOT EXISTS items_gone_day ON items_gone (day);
+CREATE INDEX IF NOT EXISTS users_day ON users (day);
 `;
 
 const lit = (v: unknown) =>

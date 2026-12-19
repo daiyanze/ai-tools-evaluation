@@ -1,6 +1,6 @@
 /**
  * The result site: overview (/), one day (/day/<day>), the terms explorer (/terms, in terms.ts), keyword trends (/trends),
- * the instant check (/check) and alerts-and-data page (/export) in extras.ts, the term brief (/term) and Wins (/wins) in brief.ts, publishers (/devs, /dev) and the week (/week) in more.ts, and extensions by name or id (/items, /item) in item.ts.
+ * the instant check (/check) and alerts-and-data page (/export) in extras.ts, the term brief (/term) and Wins (/wins) in brief.ts, publishers (/devs, /dev) and the week (/week) in more.ts, extensions by name or id (/items, /item) in item.ts, and the store's new, gone and rising extensions (/store) in store.ts.
  * Pages are drawn in the browser from small JSON files the scan wrote in advance, so the server only
  * hands out files. Charts are inline SVG; every value is also in a table, so nothing depends on hovering.
  */
@@ -12,6 +12,7 @@ import { termPage, winsPage } from "./brief";
 import { checkPage, exportPage, gapsBlock } from "./extras";
 import { devPage, devsPage, recordPage, weekPage } from "./more";
 import { itemPage, itemsPage } from "./item";
+import { storePage } from "./store";
 import { termsPage } from "./terms";
 import { bindLangButton, startI18n } from "./i18n";
 
@@ -390,6 +391,7 @@ async function route() {
     else if (p === "/export") await exportPage({ app, esc, fmt, bindTips, loadJson: load });
     else if (p === "/items") await itemsPage({ app, esc, fmt, bindTips, loadJson: load });
     else if (p === "/item") await itemPage({ app, esc, fmt, bindTips, loadJson: load });
+    else if (p === "/store") await storePage({ app, esc, fmt, bindTips, loadJson: load });
     else if (p === "/stats") await overview();
     else await homePage({ app, esc, fmt, bindTips, loadJson: load });
   } catch (e) {
