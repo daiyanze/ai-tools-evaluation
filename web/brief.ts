@@ -143,7 +143,6 @@ export async function winsPage({ app, esc, fmt, loadJson }: Ctx) {
 <td class="n">${fmt(now)}</td><td class="n">${ds.length > 1 ? `${now >= first ? "+" : ""}${fmt(now - first)} in ${ds.length} days` : ""}</td></tr>` };
   }).sort((a, b) => b.now - a.now);
   app.innerHTML = `<h1>Wins</h1>
-<p class="sub">Extensions built from a term found here.</p>
 ${rows.length ? `<div class="card scroll"><table><thead><tr><th>extension</th><th>term</th><th>term first seen</th><th>launched</th><th class="n">days after the term</th><th class="n">users</th><th class="n">change</th></tr></thead><tbody>${rows.map((r) => r.html).join("")}</tbody></table></div>`
     : `<div class="card"><p>Nothing here yet.</p><p class="meta">Built an extension from a term on this site? Add its id and the term to <code>BUILT</code> in <code>src/config.ts</code>; it shows up after the next scan.</p></div>`}`;
 }

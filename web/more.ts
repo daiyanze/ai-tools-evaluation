@@ -4,6 +4,7 @@ import type { Dev } from "../src/devs";
 import type { Checkpoint, Payoff, TrackRecord } from "../src/record";
 import type { Weekly } from "../src/weekly";
 import type { Ctx } from "./terms";
+import { help } from "./ui";
 
 const q = encodeURIComponent;
 const storePage = (id: string) => `https://chromewebstore.google.com/detail/x/${id}`;
@@ -20,8 +21,7 @@ export async function devsPage(c: Ctx) {
   const rows = all.filter((d) => !only || d.bulk).slice(0, 300).map((d) => `<tr><td><a class="t" href="/dev?id=${q(d.id)}">${esc(d.name || d.id)}</a></td>
 <td>${d.bulk ? chip("s-suspected-spam", "Bulk launches") : ""}</td><td class="n">${d.recent}</td><td class="n">${d.items.length}</td>
 <td class="n">${fmt(Math.max(...d.items.map((i) => i.users)))}</td><td>${esc(d.items.slice(0, 3).map((i) => i.name.slice(0, 40)).join(" · "))}</td></tr>`);
-  app.innerHTML = `<h1>Publishers</h1>
-<p class="sub" title="${NOTE} Publishers with two or more extensions in the catalog. Bulk launches: five or more launches in 30 days with almost no users, usually generated listings.">Who launches a lot.</p>
+  app.innerHTML = `<h1>Publishers${help(`${NOTE} Publishers with two or more extensions in the catalog. Bulk launches: five or more launches in 30 days with almost no users, usually generated listings.`)}</h1>
 <div class="fbar"><a class="btn" href="/devs${only ? "" : "?bulk=1"}">${only ? "Show all" : "Only bulk launchers"}</a><span class="meta">${fmt(all.length)} publishers, ${fmt(all.filter((d) => d.bulk).length)} launching in bulk</span></div>
 <div class="card scroll">${rows.length ? `<table><thead><tr><th>publisher</th><th></th><th class="n">launched in 30 days</th><th class="n">in catalog</th><th class="n">most users</th><th>newest</th></tr></thead><tbody>${rows.join("")}</tbody></table>` : "<p class='meta'>None yet: publishers are recorded from the first scan after this page was added.</p>"}</div>`;
 }
@@ -66,8 +66,7 @@ export async function recordPage({ app, esc, fmt, loadJson }: Ctx) {
     loadJson<Payoff | null>("/data/index/payoff.json").catch(() => null),
   ]);
   document.title = "Track record · Nichedawn";
-  const head = `<h1>Track record</h1>
-<p class="sub" title="A term is listed from the first day the scan called it GO or WATCH and is read again 7, 30 and 90 days later, whether it grew or not. The count is the users of its biggest new extension.">Every term flagged here, and what became of it.</p>`;
+  const head = `<h1>Track record${help("A term is listed from the first day the scan called it GO or WATCH and is read again 7, 30 and 90 days later, whether it grew or not. The count is the users of its biggest new extension.")}</h1>`;
   const band = (b: Payoff["bands"][number]) => (b.to === null ? `${b.from}+ days` : b.from === b.to ? `day ${b.from}` : `day ${b.from} to ${b.to}`);
   const pay = p && p.bands.some((b) => b.n) ? `<h2>What launching late costs</h2>
 <div class="card scroll"><table><thead><tr><th>launched after the first entrant</th><th class="n">extensions</th><th class="n">median users</th><th class="n">median users per day</th><th class="n">reached 1,000</th></tr></thead>

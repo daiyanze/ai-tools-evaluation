@@ -25,6 +25,8 @@ const web = await Bun.build({ entrypoints: ["web/app.ts"], outdir: "public", tar
 for (const r of [worker, web]) if (!r.success) { for (const l of r.logs) console.error(l); process.exit(1); }
 await cp("web/index.html", "public/index.html");
 await cp("web/app.css", "public/app.css");
+// Inter, the one typeface of the site, served from here so no page waits on another host
+await cp("node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2", "public/inter.woff2");
 for (const o of [...worker.outputs, ...web.outputs]) console.log(o.path.replace(process.cwd() + "/", ""), `${(o.size / 1024).toFixed(1)} KB`);
 
 if (existsSync(join(data, "index"))) {

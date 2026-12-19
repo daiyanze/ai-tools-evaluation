@@ -130,7 +130,7 @@ ${sorted.length ? "" : "<p class='meta'>No term passes these filters.</p>"}</div
     s += "</svg>";
     body.innerHTML = `<div class="split"><div class="grow"><div class="card">${s}</div>
 <div class="fbar"><button type="button" id="sweet" class="primary">Sweet spot</button><button type="button" id="unbrush">Clear selection</button>
-<span class="meta small right">${f.brush ? esc(brushText(f.brush)) : "Drag to select · dot size = entrants"}</span></div></div>
+<span class="meta small right">${f.brush ? esc(brushText(f.brush)) : "Drag to select"}</span></div></div>
 <div class="card side"><div class="sidehead"><span class="lab">${f.brush ? "In your selection" : "All matching terms"}</span><b class="mono">${rows.length}</b></div>
 ${rows.slice(0, 12).map((t) => `<div class="srow"><div><div class="tname">${termLink(t)}</div><div class="meta small">${chip(t.status)} ${t.entrants ? `${t.age} d · +${fmt(t.pace)}/day` : "no entrants"}</div></div><b class="mono">${t.score}</b></div>`).join("")}
 ${rows.length > 12 ? `<p class="meta small">and ${rows.length - 12} more in the table view.</p>` : ""}${rows.length ? "" : "<p class='meta'>Nothing here.</p>"}</div></div>`;
