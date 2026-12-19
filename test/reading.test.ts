@@ -3,9 +3,9 @@ import { describe, expect, test } from "bun:test";
 import type { Brief } from "../src/brief";
 import type { Payoff } from "../src/record";
 import { pickToday, type Term } from "../web/model";
-import { bandText, evidenceOfBrief, lateBand, reading, type Evidence } from "../web/reading";
+import { bandText, checks, mustMet, weakPoint, evidenceOfBrief, lateBand, reading, type Evidence } from "../web/reading";
 
-const ev = (o: Partial<Evidence> = {}): Evidence => ({ verdict: "GO", entrants: 2, leaderUsers: 400, pace: 120, big: 0, left: 9, weak: null, crowded: false, spam: false, ...o });
+const ev = (o: Partial<Evidence> = {}): Evidence => ({ verdict: "GO", entrants: 2, leaderUsers: 400, pace: 120, big: 0, left: 9, weak: null, crowded: false, spam: false, age: 3, total: null, followerPace: null, leaderWeak: null, ...o });
 const levels = (e: Evidence) => reading(e).signs.map((s) => s.level);
 
 describe("reading", () => {
@@ -68,5 +68,32 @@ describe("the order of the picks", () => {
   test("a term from an older scan is aged by the days since", () => {
     const picks = pickToday([{ day: "2026-12-19", terms: [] }, { day: "2026-12-17", terms: [term({ term: "old", age: 13 })] }]);
     expect(picks[0]).toMatchObject({ term: "old", age: 15, open: false });
+  });
+});
+
+describe("start checklist", () => {
+  const marks = (e: Evidence) => checks(e).map((c) => c.ok);
+  test("all four must-haves hold on a fresh, growing, open term", () => {
+    expect(marks(ev())).toEqual([true, true, true, true, null, null]);
+    expect(mustMet(checks(ev()))).toEqual({ met: 4, of: 4 });
+  });
+  test("each must-have fails on its own", () => {
+    expect(marks(ev({ age: 8 }))[0]).toBe(false);
+    expect(marks(ev({ pace: 7, leaderUsers: 53 }))[1]).toBe(false);
+    expect(marks(ev({ pace: 7, leaderUsers: 53, total: 320 }))[1]).toBe(true);
+    expect(marks(ev({ big: 1 }))[2]).toBe(false);
+    expect(marks(ev({ spam: true }))[3]).toBe(false);
+    expect(mustMet(checks(ev({ entrants: 0, age: null, pace: 0, leaderUsers: 0 })))).toEqual({ met: 2, of: 4 });
+  });
+  test("the two extras are unknown until measured", () => {
+    expect(marks(ev({ followerPace: 4, leaderWeak: "" })).slice(4)).toEqual([false, false]);
+    expect(marks(ev({ followerPace: 32, leaderWeak: "rated 2.9" })).slice(4)).toEqual([true, true]);
+  });
+  test("the leader's weak point is read off its store page", () => {
+    const b = (r: object) => ({ rivals: [{ users: 900, rating: null, ratings: null, updated_days: 2, site: "x.com", ...r }] }) as unknown as Brief;
+    expect(weakPoint(b({ rating: 2.9, ratings: 40 }))).toBe("rated 2.9");
+    expect(weakPoint(b({ updated_days: 201 }))).toBe("no update for 201 days");
+    expect(weakPoint(b({ ratings: 1 }))).toBe("only 1 rating");
+    expect(weakPoint(b({ ratings: 30, rating: 4.6 }))).toBe("");
   });
 });

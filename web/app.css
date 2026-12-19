@@ -217,3 +217,13 @@ form.grow{flex:1 1 320px}
 .picks{margin-top:var(--gap)}.pick.shut .call{opacity:.85}
 @media (max-width:560px){.signs{grid-template-columns:1fr}.lead .leadhead h2{font-size:1.3rem;flex-basis:100%}}
 .quiet{display:flex;flex-wrap:wrap;align-items:baseline;gap:.3rem .7rem;padding:.8rem 1rem;margin-top:0}
+/* the start checklist: six checks, in full on the term page and on one line on the home page */
+.checks{display:grid;gap:.5rem}.checks ul{list-style:none;margin:0;padding:0;display:grid}
+.checks li{display:grid;grid-template-columns:1.5rem minmax(9rem,1fr) minmax(0,2fr) minmax(0,1.6fr);gap:.2rem .7rem;align-items:baseline;padding:.45rem 0;border-top:1px solid var(--grid)}
+.ck i{font-style:normal;font-weight:700;width:1.35rem;height:1.35rem;border-radius:50%;display:inline-grid;place-items:center;font-size:.75rem;flex:none;background:var(--bg);color:var(--fg)}
+.ck.yes{--bg:var(--go-bg);--fg:var(--go)}.ck.no{--bg:var(--spam-bg);--fg:var(--spam-fg)}.ck.na{--bg:var(--dorm-bg);--fg:var(--dorm-fg)}
+.checks .cn{color:var(--text-secondary);font-size:.85rem}.checks .cn::before{content:"needs "}.ck.na b,.ck.na .cf{color:var(--text-secondary);font-weight:500}
+.cksum{color:var(--text-secondary)}.cksum b{font-size:1.15rem;color:var(--text-primary);margin-right:.3rem}.cksum.all b{color:var(--go)}
+.checks.compact{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .9rem}.checks.compact .ck{display:inline-flex;align-items:center;gap:.35rem;font-size:.88rem;white-space:nowrap}
+.checks.compact .cksum{margin-right:.3rem}.checks.compact .ck.bonus{color:var(--text-secondary)}
+@media (max-width:640px){.checks li{grid-template-columns:1.5rem 1fr}.checks li .cf,.checks li .cn{grid-column:2}}

@@ -8,8 +8,8 @@ import { prototypePrompt, type Brief } from "../src/brief";
 import type { Payoff, TrackRecord } from "../src/record";
 import type { DayMeta } from "../src/types";
 import { copyWhenReady, loadBrief, planHtml } from "./brief";
-import { evidenceOfTerm, lateBand, reading } from "./reading";
-import { callHtml, help, oddsHtml, signsHtml } from "./ui";
+import { checks, evidenceOfTerm, lateBand, reading } from "./reading";
+import { callHtml, checksHtml, help, oddsHtml, signsHtml } from "./ui";
 import { hasPrefs, NO_PREFS, pickToday, plain, prefsFromText, prefsToText, termsFromCsv, type DayTerms, type Pick3, type Prefs } from "./model";
 import type { Ctx } from "./terms";
 
@@ -47,13 +47,14 @@ export async function homePage({ app, esc, fmt, loadJson }: Ctx) {
   ]);
 
   const card = (t: Pick3, i: number) => {
-    const p = plain(t), b = briefs.get(t.day)?.[t.term], r = reading(evidenceOfTerm(t, b)), lead = i === 0;
+    const p = plain(t), b = briefs.get(t.day)?.[t.term], ev = evidenceOfTerm(t, b), r = reading(ev), lead = i === 0;
     // a pick from an older scan is called by where it stands now: a window that has closed since is a skip
     if (!t.open && r.tone !== "skip") Object.assign(r, { call: "Skip", tone: "skip", why: "The early window has closed: later copies usually stay small." });
     return `<article class="card pick${lead ? " lead" : ""}${t.open ? "" : " shut"}${t.fits ? " fit" : ""}" data-term="${esc(t.term)}" title="${esc(p.now)}">
 <div class="leadhead">${callHtml(r)}<h2><a href="/term?t=${q(t.term)}">${esc(t.term)}</a></h2></div>
 <p class="why">${esc(r.why)}</p>
 ${signsHtml(r, esc)}
+${lead ? checksHtml(checks(ev), esc, true) : ""}
 ${lead ? oddsHtml(lateBand(payoff, t.age), fmt) : ""}
 ${lead && b ? planHtml(b, { esc, fmt }) : ""}
 <div class="acts"><button type="button" class="${r.tone === "skip" ? "" : "primary "}copy">Copy prompt</button><a class="btn" href="/term?t=${q(t.term)}">Brief</a><span class="meta small note" aria-live="polite">${t.fits ? `<span class="moved">for you</span> ` : ""}${t.day === latest ? "" : `scan ${t.day.slice(5)}`}</span></div></article>`;

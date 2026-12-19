@@ -7,9 +7,9 @@ import type { CheckResult } from "../src/live";
 import type { Payoff } from "../src/record";
 import type { TermIndex, Win } from "../src/types";
 import { kitSlug, starterKit, zipStore } from "./kit";
-import { evidenceOfBrief, lateBand, reading } from "./reading";
+import { checks, evidenceOfBrief, lateBand, reading } from "./reading";
 import type { Ctx } from "./terms";
-import { callHtml, oddsHtml, signsHtml } from "./ui";
+import { callHtml, checksHtml, help, oddsHtml, signsHtml } from "./ui";
 
 const q = encodeURIComponent;
 const storePage = (id: string) => `https://chromewebstore.google.com/detail/x/${id}`;
@@ -34,7 +34,7 @@ export function planHtml(b: Brief, { esc, fmt }: H): string {
  * then how to build it and who is there. Call bindBrief on the container afterwards to make the buttons work.
  */
 export function briefHtml(b: Brief, { esc, fmt }: H, payoff?: Payoff | null): string {
-  const r = reading(evidenceOfBrief(b));
+  const ev = evidenceOfBrief(b), r = reading(ev);
   const when = b.entrants ? `First launch ${fmt(b.wave_days)} day(s) ago · ${fmt(b.entrants)} in the last 120 days` : "No new extension uses this term yet";
   const rows = b.rivals.map((r, i) => `<tr><td>${i ? "" : "<b>"}<a href="${storePage(r.id)}">${esc(r.name)}</a>${i ? "" : "</b>"}${r.publisher_id ? `<br><a class="meta" href="/dev?id=${q(r.publisher_id)}">${esc(r.publisher || "publisher")}</a>` : ""}</td>
 <td class="n">${fmt(r.users)}</td><td class="n">${r.age ?? ""}</td><td class="n">${r.rating !== null && (r.ratings ?? 0) > 0 ? `${r.rating.toFixed(1)} (${fmt(r.ratings)})` : ""}</td><td class="n">${r.updated_days ?? ""}</td></tr>`);
@@ -44,6 +44,8 @@ ${signsHtml(r, esc)}
 ${b.entrants ? oddsHtml(lateBand(payoff, b.wave_days), fmt) : ""}
 <p class="acts"><button type="button" class="primary copyp">Copy prompt</button><button type="button" class="kit" title="A folder Chrome can load as it is: manifest, empty popup, the prompt and a listing draft">Starter kit (.zip)</button><span class="meta small copied" aria-live="polite"></span></p>
 <p class="meta small">${esc(when)}${b.host ? ` · about ${esc(b.host)}` : ""}${b.category ? ` · ${esc(b.category)}` : ""}</p></div>
+<h2>Start checklist${help("<p>The first four must all hold for the scan to call a term <b>Build now</b>: the term is new, people are installing, nobody owns it yet, and the entrants are real. They come from waves watched in the store in late 2026 and will be tuned against the track record.</p><p>The last two make a good moment better: followers that grow show there is room for more than one, and a weak leader can be overtaken.</p>")}</h2>
+<div class="card">${checksHtml(checks(ev), esc)}</div>
 <h2>How to build it</h2>
 <div class="card">${planHtml(b, { esc, fmt })}</div>
 <h2>Who is there</h2>
