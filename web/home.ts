@@ -51,7 +51,7 @@ export async function homePage({ app, esc, fmt, loadJson }: Ctx) {
     // a pick from an older scan is called by where it stands now: a window that has closed since is a skip
     if (!t.open && r.tone !== "skip") Object.assign(r, { call: "Skip", tone: "skip", why: "The early window has closed: later copies usually stay small." });
     return `<article class="card pick${lead ? " lead" : ""}${t.open ? "" : " shut"}${t.fits ? " fit" : ""}" data-term="${esc(t.term)}" title="${esc(p.now)}">
-<div class="leadhead">${callHtml(r)}<h2><a href="/term?t=${q(t.term)}">${esc(t.term)}</a></h2></div>
+<div class="leadhead">${callHtml(r)}<h2><a href="/term?t=${q(t.term)}" translate="no">${esc(t.term)}</a></h2></div>
 <p class="why">${esc(r.why)}</p>
 ${signsHtml(r, esc)}
 ${lead ? checksHtml(checks(ev), esc, true) : ""}

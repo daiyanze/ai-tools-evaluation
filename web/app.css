@@ -10,7 +10,7 @@
  --crowd-bg:#f3e8ff;--crowd-fg:#581c87;--crowd:#9333ea;--spam-bg:#fee2e2;--spam-fg:#7f1d1d;--spam:#dc2626;--dorm-bg:#f0f0f0;--dorm-fg:#5c5c5c;--dorm:#a3a3a3;
  --sh0:#f5f5f5;--sh1:#dcdcdc;--sh2:#a6a6a6;--sh3:#555555;--sh4:#0b0b0b;--sht-lo:#0b0b0b;--sht-hi:#ffffff;
  --r-card:10px;--r-ctl:7px;--r-pill:99px;--gap:.75rem;--shadow:none;
- --sans:Inter,ui-sans-serif,system-ui,sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+ --sans:Inter,ui-sans-serif,system-ui,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 /* The theme is set on <html data-theme> by the script in index.html: the saved choice, else the system setting. */
 :root[data-theme="dark"]{color-scheme:dark;
  --surface-1:#0c0c0c;--surface-2:#181818;--raised:#0c0c0c;--text-primary:#f3f3f3;--text-secondary:#9a9a9a;
@@ -33,6 +33,10 @@ body{margin:0;background:var(--surface-1);color:var(--text-primary);font:13px/1.
 #theme{padding:0;width:28px;justify-content:center}#theme svg{width:15px;height:15px}
 :root[data-theme="dark"] #theme .moon,:root:not([data-theme="dark"]) #theme .sun{display:none}
 #menu{display:none}
+#lang:empty{display:none}
+/* 中文 chosen: the rail waits for its words instead of showing English for a moment */
+html[lang="zh-CN"]:not(.i18n) .rail{visibility:hidden}
+html[lang="zh-CN"] .checks .cn::before{content:"需要 "}
 .nav h2{margin:22px 0 2px;font-size:13px;font-weight:400;color:var(--axis)}.nav h2:first-child{margin-top:0}
 .nav ul{list-style:none;margin:0;padding:0}
 .nav a{display:flex;align-items:center;gap:7px;padding:3px 0;color:var(--text-secondary);text-decoration:none}
