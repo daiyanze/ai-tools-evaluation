@@ -175,25 +175,45 @@ svg text{fill:var(--text-secondary);font-size:11px;font-family:var(--sans)}
 .help>div{position:absolute;z-index:8;top:calc(100% + .4rem);left:0;width:min(26rem,80vw);padding:.7rem .85rem;background:var(--raised);border:1px solid var(--grid);border-radius:var(--r-card);
  box-shadow:0 6px 20px rgb(21 23 43/.14);color:var(--text-secondary);line-height:1.5}
 
-/* ---- home: the three picks ---- */
+/* ---- home: the picks ---- */
 .hero h1{font-size:2rem}.hero .sub{font-size:1rem}
 .picks{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:var(--gap);align-items:stretch;margin-top:1rem}
 .pick{margin-top:0;padding:1rem 1.1rem;display:flex;flex-direction:column;gap:.7rem}
-.pickhead{display:flex;gap:.55rem;flex:1;align-items:flex-start}.pickhead h2{margin:0;font-size:1.2rem;flex:1;min-width:0;overflow-wrap:anywhere}.pickhead h2 a{text-decoration:none}
-.pickhead .chipst{margin-top:.2rem}
-.rank{flex:none;width:1.7rem;height:1.7rem;border-radius:50%;background:var(--text-primary);color:var(--surface-1);display:grid;place-items:center;font-size:.85rem;font-weight:650}
-.left{display:flex;align-items:baseline;gap:.45rem}.left b{font-size:2.6rem;line-height:1;font-weight:650;letter-spacing:-.03em;color:var(--go)}.left span{color:var(--text-secondary)}
-.pick.shut .left b{color:var(--dorm)}.pick.shut .wbar i{background:var(--dorm)}
-.window p{margin:.35rem 0 0}.wbar{height:8px;border-radius:4px;background:var(--grid);overflow:hidden}.wbar i{display:block;height:100%;border-radius:4px;background:var(--go)}
-.window.shut .wbar i{background:var(--dorm)}.window.shut b{font-weight:500;color:var(--text-secondary)}.term .window{max-width:26rem;margin:.2rem 0 .7rem}
-.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin:0;padding:.6rem 0;border-block:1px solid var(--grid)}
-.facts dt{font-size:.72rem;letter-spacing:.04em;text-transform:uppercase;color:var(--text-secondary)}.facts dd{margin:0;font-size:1.15rem;font-weight:650}
 .acts{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:0}.acts input{flex:1;min-width:10rem}.acts .note{margin-left:auto}
 .flow{display:flex;flex-wrap:wrap;justify-content:center;gap:.4rem .2rem;list-style:none;margin:1.5rem 0 1rem;padding:0;counter-reset:s;color:var(--text-secondary);font-size:.92rem}
 .flow li{counter-increment:s;display:inline-flex;align-items:center;gap:.45rem}
 .flow li::before{content:counter(s);width:1.4rem;height:1.4rem;border-radius:50%;border:1.5px solid var(--accent);color:var(--accent);display:grid;place-items:center;font:650 .75rem var(--mono)}
 .flow li+li{margin-left:.5rem}.flow li:not(:last-child)::after{content:"→";margin-left:.6rem;color:var(--axis)}
 form.grow{flex:1 1 320px}
-.prefs{margin:1rem 0 .75rem}.pick.fit{border-color:var(--accent)}.pick.fit .rank{background:var(--accent);color:var(--on-accent)}
+.prefs{margin:1rem 0 .75rem}.pick.fit{border-color:var(--accent)}
 .picks{margin-top:0}button:disabled{opacity:.45;cursor:default}
 #hfit{display:inline-block;min-width:6.5rem;text-align:right}
+
+/* ---- verdict first: the call, the three signs, the odds, the plan (home, term page, check) ---- */
+.call{display:inline-flex;align-items:center;font-weight:700;font-size:.95rem;letter-spacing:.01em;padding:.2rem .7rem;border-radius:var(--r-ctl);white-space:nowrap;background:var(--bg);color:var(--fg)}
+.c-go{--bg:var(--go);--fg:var(--raised)}.c-watch{--bg:var(--watch-bg);--fg:var(--watch)}.c-skip{--bg:var(--dorm-bg);--fg:var(--dorm-fg)}
+.leadhead{display:flex;flex-wrap:wrap;gap:.5rem .7rem;align-items:center}.leadhead h2{margin:0;font-size:1.2rem;flex:1;min-width:0;overflow-wrap:anywhere}.leadhead h2 a{text-decoration:none}
+.leadhead .why{flex:1;min-width:14rem}.leadhead>.meta{margin-left:auto}
+.why{margin:0;color:var(--text-secondary)}
+.lead{padding:1.2rem 1.3rem;display:flex;flex-direction:column;gap:.9rem}.lead .leadhead h2{font-size:1.6rem;letter-spacing:-.02em}.lead .call{font-size:1.05rem;padding:.3rem .85rem}
+.lead>.why{font-size:1.05rem;color:var(--text-primary)}.lead.term .why{font-size:1.05rem;color:var(--text-primary)}
+.signs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem;margin:0}
+.sign{padding:.6rem .7rem;border:1px solid var(--grid);border-radius:var(--r-ctl);background:var(--surface-1);min-width:0}
+.sign dt{font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--text-secondary);font-weight:600}
+.sign dd{margin:.35rem 0 0;display:grid;gap:.35rem}.sign b{font-weight:600;font-size:.95rem;overflow-wrap:anywhere}
+.seg3{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;height:8px}.seg3 i{border-radius:2px;background:var(--grid)}
+.l1 .seg3 i:first-child{background:var(--heat)}.l2 .seg3 i:nth-child(-n+2){background:var(--watch)}.l3 .seg3 i{background:var(--go)}
+.l0 b{color:var(--text-secondary);font-weight:500}
+.pick:not(.lead) .signs{grid-template-columns:1fr}.pick:not(.lead) .sign{display:grid;grid-template-columns:4.2rem 1fr;align-items:center;gap:.6rem;padding:.4rem .6rem}
+.pick:not(.lead) .sign dd{margin:0;grid-template-columns:3.2rem 1fr;align-items:center;gap:.6rem}
+.pick:not(.lead) .why{flex:1}
+.odds{display:flex;flex-wrap:wrap;align-items:baseline;gap:.2rem .6rem;margin:0;padding:.55rem .7rem;border-left:3px solid var(--accent);background:var(--accent-bg);border-radius:0 var(--r-ctl) var(--r-ctl) 0}
+.odds b{font-size:1.15rem;font-weight:650}.odds a{margin-left:auto;font-size:.85rem}.odds.none{border-left-color:var(--axis);background:var(--surface-2);color:var(--text-secondary)}
+.plan{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:.4rem 1.4rem}.plan section{min-width:0}.plan h3{margin:0 0 .35rem}
+.plan ul{margin:0;padding-left:1.1rem}.plan li{margin:.15rem 0}.plan p{margin:0}.chips{display:flex;flex-wrap:wrap;gap:.3rem}
+.lead .plan{padding-top:.9rem;border-top:1px solid var(--grid)}
+.scored{display:flex;flex-wrap:wrap;align-items:baseline;gap:.25rem .6rem;margin:var(--gap) 0 0;padding:.6rem .9rem;border:1px solid var(--grid);border-radius:var(--r-card);background:var(--raised);text-decoration:none;color:var(--text-secondary)}
+.scored b{color:var(--text-primary);font-size:1.05rem}.scored .go{margin-left:auto;color:var(--accent);font-weight:600}.scored:hover{border-color:var(--text-secondary);color:var(--text-secondary)}
+.picks{margin-top:var(--gap)}.pick.shut .call{opacity:.85}
+@media (max-width:560px){.signs{grid-template-columns:1fr}.lead .leadhead h2{font-size:1.3rem;flex-basis:100%}}
+.quiet{display:flex;flex-wrap:wrap;align-items:baseline;gap:.3rem .7rem;padding:.8rem 1rem;margin-top:0}

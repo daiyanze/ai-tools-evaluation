@@ -160,21 +160,29 @@ export function prefsFromText(s: string | null): Prefs {
 }
 
 /**
- * The terms most worth building right now: still inside the early window, not taken, crowded or spam,
- * best score first. The newest scan is used first; older scans only fill the places it leaves empty,
- * and only then terms whose window has closed. With prefs, terms that fit them are taken first, from
- * any scan, within the open ones and again within the closed ones, and are marked; an open term still
- * comes before a closed one, and the rest fill what is left, so prefs never leave the list empty.
+ * The terms most worth building right now. Terms the scan called GO come first, then WATCH, then the
+ * rest that are new or heating; inside each, the best score first. A term whose window is still open
+ * comes before one whose window has closed. The newest scan is used first; older scans only fill the
+ * places it leaves empty, and their terms are aged by the days since, so a window that has closed in
+ * the meantime reads as closed. With prefs, terms that fit them are taken first, from any scan, within
+ * the open ones and again within the closed ones, and are marked; the rest fill what is left, so prefs
+ * never leave the list empty.
  */
 export function pickToday(days: DayTerms[], n = 3, prefs: Prefs = NO_PREFS): Pick3[] {
-  const buildable = (t: Term) => t.entrants > 0 && (t.status === "New" || t.status === "Heating");
+  const called = (t: Term) => (t.verdict === "GO" ? 2 : t.verdict === "WATCH" ? 1 : 0);
+  const buildable = (t: Term) => t.entrants > 0 && (called(t) > 0 || t.status === "New" || t.status === "Heating");
   const wanted = hasPrefs(prefs), fit = (t: Term) => wanted && fitsPrefs(t, prefs);
+  const newest = days[0]?.day ?? "";
+  const aged = days.map(({ day, terms }) => {
+    const since = Math.max(0, Math.round((Date.parse(newest) - Date.parse(day)) / 864e5)) || 0;
+    return { day, terms: since ? terms.map((t) => (t.entrants > 0 ? { ...t, age: t.age + since } : t)) : terms };
+  });
   const out: Pick3[] = [];
   const take = (open: boolean, onlyFit: boolean) => {
     if (out.length >= n) return;
     const seen = new Set(out.map((t) => t.term));
-    for (const { day, terms } of days) {
-      for (const t of terms.filter((t) => buildable(t) && (daysLeft(t)! > 0) === open && (!onlyFit || fit(t))).sort((a, b) => b.score - a.score)) {
+    for (const { day, terms } of aged) {
+      for (const t of terms.filter((t) => buildable(t) && (daysLeft(t)! > 0) === open && (!onlyFit || fit(t))).sort((a, b) => called(b) - called(a) || b.score - a.score)) {
         if (out.length >= n) return;
         if (!seen.has(t.term)) { seen.add(t.term); out.push({ ...t, day, open, fits: fit(t) }); }
       }

@@ -52,6 +52,9 @@ export interface Brief {
   /** reasons to be careful: off-limits category, hardware needed */
   flags: string[];
   gap: Gap | null;
+  /** users the leading new entrant gains a day, and relevant extensions with 10,000+ users (briefs written since 2026-12-19) */
+  pace?: number;
+  big?: number;
 }
 
 const STOP = new Set(("for the and with your you from that this into all any new pro plus free best easy simple quick fast smart super " +
@@ -100,6 +103,7 @@ export function makeBrief(s: Stat, items: Record<string, Item>, v: Verdict, now:
     wave_days: ents.length ? v.wave_days : null,
     days_left: left ? left.days : null, ...(left ? { closes_by: left.by } : {}),
     rivals, weak, hints, flags, gap: staleLeader(s, items, now),
+    pace: ents.length ? v.leader_pace : 0, big: s.big_rel,
   };
 }
 
