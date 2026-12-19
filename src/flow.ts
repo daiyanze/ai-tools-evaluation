@@ -1,6 +1,6 @@
 /** The order of the scan (scripts/scan.ts runs it). */
 import { SCAN } from "./config";
-import { batches, diff, evidence, finish, findTerms, report, start, type Ctx, type Job } from "./pipeline";
+import { batches, diff, evidence, finish, findTerms, planRefresh, report, saveRefresh, start, type Ctx, type Job } from "./pipeline";
 
 export interface Runner {
   /** A named step (timed and logged). */
@@ -23,6 +23,10 @@ export async function runScan(r: Runner, c: Ctx) {
   if (nLook) await r.dispatch("lookup", Array.from({ length: nLook }, (_, k) => job("lookup", k)));
   await r.step("evidence", () => evidence(c, nDet, nLook, { new: d.new, gone: d.gone, ids: d.ids, fresh: t.fresh, prev: s.prev }, t.cats));
   const meta = await r.step("report", () => report(c));
+  // the day's results are written; now the rolling re-read of the rest of the store (bounded, see REFRESH)
+  const nRef = batches((await r.step("refresh plan", () => planRefresh(c))).refresh, SCAN.detailsPerBatch);
+  if (nRef) await r.dispatch("refresh", Array.from({ length: nRef }, (_, k) => job("refresh", k)));
+  await r.step("refresh save", () => saveRefresh(c, nRef));
   await r.step("finish", () => finish(c));
   return { ...meta, seconds: Math.round((Date.now() - t0) / 1000) };
 }

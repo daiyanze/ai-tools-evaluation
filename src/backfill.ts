@@ -63,10 +63,21 @@ CREATE TABLE IF NOT EXISTS items (id TEXT PRIMARY KEY, name TEXT, users INTEGER,
   created TEXT, updated TEXT, site TEXT, publisher TEXT, summary TEXT, read TEXT);
 CREATE INDEX IF NOT EXISTS items_created ON items (created);
 CREATE TABLE IF NOT EXISTS users (id TEXT, day TEXT, users INTEGER, PRIMARY KEY (id, day));
+CREATE TABLE IF NOT EXISTS items_gone (id TEXT PRIMARY KEY, day TEXT);
 `;
 
 const lit = (v: unknown) =>
   v === null || v === undefined || v === "" ? "NULL" : typeof v === "number" ? String(v) : `'${String(v).replaceAll("'", "''")}'`;
+
+/** SQL that puts rows (in COLS order) into items; an extension's row is replaced only by a reading at least as new. */
+export function upsertSql(rows: unknown[][]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < rows.length; i += 50)
+    out.push(`INSERT INTO items (${COLS.join(",")}) VALUES\n${rows.slice(i, i + 50).map((r) => `(${r.map(lit).join(",")})`).join(",\n")}\n` +
+      `ON CONFLICT (id) DO UPDATE SET name=excluded.name, users=excluded.users, rating=excluded.rating, ratings=excluded.ratings, category=excluded.category,` +
+      ` created=excluded.created, updated=excluded.updated, site=excluded.site, publisher=excluded.publisher, summary=excluded.summary, read=excluded.read WHERE excluded.read >= items.read;`);
+  return out;
+}
 
 /**
  * SQL for D1, in pieces of `perFile` extensions (one file of 400,000 rows is too much for one upload).
@@ -81,9 +92,7 @@ export function itemsSql(reads: Iterable<Read>, perFile = 20_000): string[] {
     const sql = [ITEMS_SCHEMA];
     for (let i = 0; i < rows.length; i += 50) {
       const part = rows.slice(i, i + 50);
-      sql.push(`INSERT INTO items (${COLS.join(",")}) VALUES\n${part.map((x) => `(${row(x).map(lit).join(",")})`).join(",\n")}\n` +
-        `ON CONFLICT (id) DO UPDATE SET name=excluded.name, users=excluded.users, rating=excluded.rating, ratings=excluded.ratings, category=excluded.category,` +
-        ` created=excluded.created, updated=excluded.updated, site=excluded.site, publisher=excluded.publisher, summary=excluded.summary, read=excluded.read WHERE excluded.read >= items.read;`);
+      sql.push(...upsertSql(part.map(row)));
       const counted = part.filter((x) => typeof x.users === "number");
       if (counted.length) sql.push(`INSERT OR IGNORE INTO users (id, day, users) VALUES\n${counted.map((x) => `(${lit(x.id)},${lit(x.read)},${x.users})`).join(",\n")};`);
     }

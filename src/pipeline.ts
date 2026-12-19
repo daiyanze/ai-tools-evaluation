@@ -6,7 +6,9 @@
  *
  * Only two kinds of store page are read: the sitemap and extension detail pages.
  */
-import { BUILT, GAP, SCAN, WATCH_TERMS } from "./config";
+import { BUILT, GAP, REFRESH, SCAN, WATCH_TERMS } from "./config";
+import { COLS as ITEM_COLS, row as itemRow } from "./backfill";
+import { due } from "./refresh";
 import { makeBrief, type Brief } from "./brief";
 import { csv, parseCsv } from "./csv";
 import { blobs, parseItems, shardEntries, shardUrls, slugName } from "./cws";
@@ -20,7 +22,7 @@ import { getJson, putJson, type Store } from "./store";
 import type { Candidate, CatalogItem, DayData, DayMeta, Evidence, Item, Stat, TermIndex, Win } from "./types";
 
 export type FetchText = (url: string) => Promise<string>;
-export type Kind = "shards" | "details" | "lookup";
+export type Kind = "shards" | "details" | "lookup" | "refresh";
 export interface Job {
   run: string;
   day: string;
@@ -41,7 +43,7 @@ export interface Ctx {
   run: string;
 }
 
-/** Today in Tokyo (the scan runs at 07:30 JST, which is still yesterday in UTC). */
+/** Today in Tokyo (the scan runs at 06:30 JST, which is still yesterday in UTC). */
 export const today = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
 export const batches = (n: number, size: number) => Math.ceil(n / size);
 const tmp = (c: { run: string }, ...p: (string | number)[]) => ["tmp", c.run, ...p].join("/");
@@ -58,9 +60,9 @@ export const firstError: { msg?: string } = {};
  * Fetch a page, up to SCAN.retries tries, SCAN.retryDelayMs apart. `check` can reject a 200 page
  * (a block page with no store data). A 404 is final: the extension is gone.
  */
-async function get(c: Ctx, url: string, check?: (html: string) => void): Promise<string> {
+async function get(c: Ctx, url: string, check?: (html: string) => void, tries = SCAN.retries): Promise<string> {
   let last: unknown;
-  for (let t = 0; t < SCAN.retries; t++) {
+  for (let t = 0; t < tries; t++) {
     if (t) await sleep(SCAN.retryDelayMs);
     try {
       const html = await c.fetchText(url);
@@ -122,6 +124,8 @@ export async function runJob(c: Ctx, job: Job): Promise<{ ok: boolean; errors: n
     const res = await pool(job.urls!.map((u) => () => get(c, u).then(shardEntries)));
     const failed = res.filter((r) => r === null).length;
     part = { ok: failed === 0, errors: failed, data: res.flatMap((r) => r ?? []) };
+  } else if (job.kind === "refresh") {
+    part = await refreshBatch(c, job.k);
   } else {
     // details: the ids that are new today; lookup: the ids whose name has one of today's terms
     const ids = ((await c.store.getText(tmp(c, job.kind === "details" ? "new.txt" : "need.txt"))) ?? "").split("\n").filter(Boolean);
@@ -134,6 +138,65 @@ export async function runJob(c: Ctx, job: Job): Promise<{ ok: boolean; errors: n
   await putJson(c.store, tmp(c, job.kind, `${job.k}.json`), part);
   const n = Array.isArray(part.data) ? part.data.length : Object.keys(part.data as object).length;
   return { ok: part.ok, errors: part.errors, n };
+}
+
+/**
+ * One batch of the rolling re-read. A page of the store's own with no listing in it (an id the sitemap
+ * lists but the store does not show) is not an error and is not retried. Once the time is up, or a batch
+ * mostly failed (the store is refusing us), the batches left do nothing.
+ */
+async function refreshBatch(c: Ctx, k: number): Promise<Part<Record<string, Item>>> {
+  const plan = await getJson<{ started: number; stop?: string } | null>(c.store, tmp(c, "refresh.json"), null);
+  if (!plan || plan.stop) return { ok: false, errors: 0, data: {} };
+  if (Date.now() - plan.started > REFRESH.maxMinutes * 60_000) {
+    await putJson(c.store, tmp(c, "refresh.json"), { ...plan, stop: `out of time at batch ${k}` });
+    return { ok: false, errors: 0, data: {} };
+  }
+  const ids = ((await c.store.getText(tmp(c, "refresh.txt"))) ?? "").split("\n").filter(Boolean).slice(k * SCAN.detailsPerBatch, (k + 1) * SCAN.detailsPerBatch);
+  let empty = 0;
+  const res = await pool(ids.map((i) => async () => {
+    const url = `${c.base}/detail/x/${i}?hl=en`;
+    const html = await get(c, url, (h) => { if (!h.includes(`request:["${i}"]`)) storePage(h, url); }, REFRESH.tries).catch((e) => {
+      if (String(e).includes("HTTP 404")) return "";
+      throw e;
+    });
+    const x = html ? parseItems(html).get(i) : undefined;
+    if (!x) { empty++; return undefined; }
+    return { ...SLIM(x), desc: x.desc ?? null } as Item;
+  }));
+  const data: Record<string, Item> = {};
+  for (const v of res) if (v) data[v.id] = v;
+  const errors = res.filter((r) => r === null).length;
+  if (errors > ids.length / 2) await putJson(c.store, tmp(c, "refresh.json"), { ...plan, stop: `batch ${k}: ${errors} of ${ids.length} pages failed (${firstError.msg ?? "no message"})` });
+  return { ok: true, errors, data };
+}
+
+/** Choose today's re-reads (see refresh.ts) and start the clock. Returns how many. */
+export async function planRefresh(c: Ctx) {
+  const now = Date.now() / 1000;
+  const snap = parseSnapshot((await c.store.getText(`snap/${c.day}.txt`)) ?? "");
+  const recent = new Set<string>();
+  for (const x of (await loadCatalog(c.store)).values()) if (x.created && now - x.created <= REFRESH.recentDays * 86400) recent.add(x.id);
+  const lines = async (f: string) => ((await c.store.getText(tmp(c, f))) ?? "").split("\n").filter(Boolean);
+  const skip = new Set([...(await lines("new.txt")).slice(0, SCAN.maxNew), ...(await lines("need.txt"))]);
+  const ids = due(snap.keys(), c.day, recent, skip);
+  await c.store.putText(tmp(c, "refresh.txt"), ids.join("\n"));
+  await putJson(c.store, tmp(c, "refresh.json"), { started: Date.now() });
+  return { refresh: ids.length };
+}
+
+/** Write what the re-read got to runs/<day>/refresh.csv (the columns of the backfill files). */
+export async function saveRefresh(c: Ctx, n: number) {
+  const rows: (string | number)[][] = [];
+  let errors = 0;
+  for (const p of await readParts<Record<string, Item>>(c, "refresh", n)) {
+    errors += p.errors;
+    for (const v of Object.values(p.data ?? {})) rows.push(itemRow({ ...v, read: c.day }));
+  }
+  rows.sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  await c.store.putText(`runs/${c.day}/refresh.csv`, csv([[...ITEM_COLS], ...rows]), "text/csv; charset=utf-8");
+  const plan = await getJson<{ stop?: string }>(c.store, tmp(c, "refresh.json"), {});
+  return { read: rows.length, errors, ...(plan.stop ? { stopped: plan.stop } : {}) };
 }
 
 async function readParts<T>(c: Ctx, kind: Kind, n: number): Promise<Part<T>[]> {
@@ -385,6 +448,8 @@ export async function report(c: Ctx) {
   await st.putText(R + "summary.md", md.join("\n") + "\n", "text/markdown; charset=utf-8");
   const newIds = await st.getText(tmp(c, "new.txt"));
   if (newIds !== null) await st.putText(R + "new.txt", newIds);
+  const goneIds = await st.getText(tmp(c, "gone.txt"));
+  if (goneIds !== null) await st.putText(R + "gone.txt", goneIds);
 
   const shown = [...go, ...watch, ...verdicts.filter((v) => v.verdict === "SKIP").slice(0, 30)];
   const ents: DayData["entrants"] = {};
