@@ -7,7 +7,6 @@ import type { Ctx } from "./terms";
 import { help } from "./ui";
 
 const q = encodeURIComponent;
-const storePage = (id: string) => `https://chromewebstore.google.com/detail/x/${id}`;
 const chip = (cls: string, label: string) => `<span class="chipst ${cls}"><i></i>${label}</span>`;
 const iso = (t: number | null) => (t ? new Date(t * 1000).toISOString().slice(0, 10) : "");
 const devs = (c: Ctx) => c.loadJson<Dev[]>("/data/devs.json").catch(() => [] as Dev[]);
@@ -32,7 +31,7 @@ export async function devPage(c: Ctx) {
   const d = (await devs(c)).find((x) => x.id === id);
   document.title = `${d?.name || "Publisher"} · Nichedawn`;
   if (!d) return void (app.innerHTML = `<h1>Publisher</h1><p class="meta">Fewer than two of this publisher's extensions are in the catalog. <a href="/devs">All publishers</a></p>`);
-  const rows = d.items.map((i) => `<tr><td><a href="${storePage(i.id)}">${esc(i.name)}</a></td><td class="n">${fmt(i.users)}</td><td class="mono">${iso(i.created)}</td></tr>`);
+  const rows = d.items.map((i) => `<tr><td><a href="/item?id=${i.id}">${esc(i.name)}</a></td><td class="n">${fmt(i.users)}</td><td class="mono">${iso(i.created)}</td></tr>`);
   app.innerHTML = `<h1>${esc(d.name || d.id)} ${d.bulk ? chip("s-suspected-spam", "Bulk launches") : ""}</h1>
 <p class="sub">${fmt(d.items.length)} extension(s) in the catalog, ${d.recent} launched in the last 30 days. ${NOTE} <a href="/devs">All publishers</a></p>
 <div class="card scroll"><table><thead><tr><th>extension</th><th class="n">users</th><th>launched</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>`;

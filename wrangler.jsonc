@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  // Serves the result pages only. The scan runs in GitHub Actions (bun run scan); deploy.yml
+  // Serves the result pages and answers the extension lookups from D1. The scan runs in GitHub Actions (bun run scan); deploy.yml
   // rebuilds and uploads the pages with the latest data every day at 08:00 JST.
   "name": "nichedawn",
   // Bun bundles (scripts/build.ts); wrangler uploads dist/ as it is
@@ -15,5 +15,8 @@
     // every request goes through the Worker first, so the password covers the pages and data too
     "run_worker_first": true
   },
+  // The extension pages read the scan's database (src/items.ts). No id here: wrangler finds the database by its name
+  // when it deploys, and `bun run d1` creates it on the first scan.
+  "d1_databases": [{ "binding": "DB", "database_name": "nichedawn" }],
   "observability": { "enabled": true }
 }

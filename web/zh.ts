@@ -44,6 +44,18 @@ const PHRASES: Record<string, string> = {
   "no spam, under 10 rivals": "无刷量，对手少于 10 个", "no follower yet": "还没有跟进者", "not read": "未读取", "nothing shows": "看不出弱点",
   "no website": "没有网站", "low rating, stale, or little proof": "评分低、停更或缺少口碑",
 
+  // ---- extensions by name or id
+  "Extensions": "插件", "Extension": "插件", "Name, id or store address": "名称、id 或商店地址", "Search": "搜索", "Searching…": "搜索中…",
+  "No extension the scan has read has these words in its name.": "扫描读过的插件里，没有名字带这些词的。",
+  "Every extension the scan has read.": "扫描读过的全部插件。",
+  "One launched in the last 90 days is read again about once a week, any other about once a month, so a number here can be that old.": "最近 90 天内上线的大约每周重读一次，其余大约每月一次，所以这里的数字可能有这么旧。",
+  "updated": "更新", "Left the store": "已下架", "Store page": "商店页面", "Similar names": "名字相近的", "Users": "用户数", "Readings": "读数",
+  "Same publisher": "同一发布者", "no ratings": "没有评分", "no user count shown": "商店没有显示用户数", "Search extensions": "搜索插件", "Users at each reading": "每次读到的用户数",
+  "The store shows no user count for this extension yet.": "商店还没有显示这个插件的用户数。",
+  "The scan has not read this extension.": "扫描还没有读过这个插件。", "Not an extension id.": "这不是插件 id。",
+  "The extension database is not connected.": "插件数据库没有接上。", "That is too long to search for.": "搜索内容太长。",
+  "Type at least two characters of a name, or paste an id or a store address.": "请至少输入名称里的两个字符，或粘贴 id 或商店地址。",
+
   // ---- home
   "What to build today": "今天做什么",
   "<p><b>Build now</b>, <b>Watch</b> or <b>Skip</b> is the scan’s call for a term, made from three signs: <b>Demand</b> (is the leading extension gaining users), <b>Room</b> (how small or weak the biggest one still is) and <b>Timing</b> (days left before a new launch counts as late).</p><p>The odds line counts what became of earlier launches that were as late as yours would be. Every call is kept and read again 7, 30 and 90 days later on the track record.</p><p>All of it is read off public store pages. User counts are rounded by the store, and reviews are not read.</p>":
@@ -169,6 +181,19 @@ const D = (s: string) => s.replace(/ ?days?/, " 天");
 type Rule = [RegExp, (m: RegExpMatchArray) => string];
 /** Tried in order after PHRASES. Each one covers a line with a number, a date or a name in it. */
 const RULES: Rule[] = [
+  [/^users on (\S+)$/, (m) => `${m[1]} 的用户数`],
+  [/^in a (week|month) \((\S+) to (\S+)\)$/, (m) => `一${m[1] === "week" ? "周" : "个月"}内（${m[2]} 至 ${m[3]}）`],
+  [/^rating from ([\d,.k]+)$/, (m) => `评分，共 ${m[1]} 个`],
+  [/^([\d,.k]+) d$/, (m) => `${m[1]} 天`],
+  [/^since launch on (\S+)$/, (m) => `自 ${m[1]} 上线以来`],
+  [/^since the last update on (\S+)$/, (m) => `自 ${m[1]} 上次更新以来`],
+  [/^([\d,.k]+) users$/, (m) => `${m[1]} 用户`],
+  [/^Missing from the store's list since (\S+)\.$/, (m) => `${m[1]} 起不在商店的名单里。`],
+  [/^One reading so far: ([\d,.k]+) users on (\S+)\.$/, (m) => `目前只有一次读数：${m[2]} 有 ${m[1]} 用户。`],
+  [/^The scan reads this extension about every (\d+) days and keeps a count when it changed\.$/, (m) => `扫描大约每 ${m[1]} 天读一次这个插件，数字有变化时才留一条。`],
+  [/^Read off the extension's store page on (\S+)\.$/, (m) => `读自这个插件 ${m[1]} 的商店页面。`],
+  [/^The scan reads an extension launched in the last (\d+) days about every (\d+) days and any other about every (\d+) days, and keeps a user count only when it changed, so the line below has a point per change it saw, not per day\.$/,
+    (m) => `最近 ${m[1]} 天内上线的插件大约每 ${m[2]} 天读一次，其余大约每 ${m[3]} 天一次，用户数有变化时才留一条，所以下面的线是每次变化一个点，不是每天一个点。`],
   [/^(.+) · Nichedawn$/, (m) => `${zh(m[1]) ?? m[1]} · Nichedawn`],
   [/^Nichedawn: what to build today$/, () => "Nichedawn：今天做什么"],
   [/^Scan of (\S+)$/, (m) => `${m[1]} 的扫描`],

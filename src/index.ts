@@ -4,13 +4,14 @@
  * Every request needs the password (secret VIEW_PASSWORD): HTTP Basic with any user name, or
  * "Authorization: Bearer <password>" for clients that cannot do Basic (MCP clients, scripts).
  *
- * Besides the files: /api/check?term= (the instant check, live.ts), /feed.xml (alerts, alerts.ts)
- * and /mcp (mcp.ts).
+ * Besides the files: /api/check?term= (the instant check, live.ts), /api/items?q= and /api/item?id=
+ * (extensions by name or id, from D1: items.ts), /feed.xml (alerts, alerts.ts) and /mcp (mcp.ts).
  */
 import { atom, type Alert } from "./alerts";
 import { prototypePrompt, type Brief } from "./brief";
 import { CHECK, SCAN, USER_AGENT } from "./config";
 import { parseItems } from "./cws";
+import { ItemError, itemPage, searchItems, type Db } from "./items";
 import { checkTerm, CheckError, cleanTerm, type CheckDeps, type CheckResult } from "./live";
 import { handleMcp, type Tool } from "./mcp";
 import { parseNames } from "./names";
@@ -21,6 +22,34 @@ export interface Env {
   VIEW_PASSWORD?: string;
   /** "off": the instant check reads no store pages and answers from the catalog only */
   LIVE_CHECK?: string;
+  /** the scan's D1 database; without it the extension lookups answer 503 */
+  DB?: Db;
+}
+
+/** One answer per address for an hour: the tables change once a day. `make` gives null for an extension the scan has not read. */
+async function cached(req: Request, ctx: ExecutionContext | undefined, make: () => Promise<unknown>): Promise<Response> {
+  const key = new Request(new URL(req.url).toString());
+  const hit = await caches.default.match(key);
+  if (hit) return hit;
+  const body = await make();
+  if (body === null) return Response.json({ error: "The scan has not read this extension." }, { status: 404 });
+  const res = Response.json(body, { headers: { "Cache-Control": "max-age=3600" } });
+  const save = caches.default.put(key, res.clone());
+  if (ctx) ctx.waitUntil(save);
+  else await save;
+  return res;
+}
+
+async function items(req: Request, url: URL, env: Env, ctx?: ExecutionContext): Promise<Response> {
+  const db = env.DB;
+  if (!db) return Response.json({ error: "The extension database is not connected." }, { status: 503 });
+  try {
+    if (url.pathname === "/api/items") return await cached(req, ctx, async () => ({ items: await searchItems(db, url.searchParams.get("q") ?? "") }));
+    return await cached(req, ctx, () => itemPage(db, url.searchParams.get("id") ?? ""));
+  } catch (e) {
+    if (e instanceof ItemError) return Response.json({ error: e.message }, { status: 400 });
+    throw e;
+  }
 }
 
 function authorized(req: Request, env: Env) {
@@ -116,6 +145,18 @@ function tools(env: Env, origin: string, ctx?: ExecutionContext): Tool[] {
       inputSchema: { type: "object", properties: {} }, run: async () => ({ record: await json<unknown>(env, origin, "/data/record.json", null), payoff: await json<unknown>(env, origin, "/data/index/payoff.json", null) }) },
     { name: "get_alerts", description: "What changed in the last 30 days: terms that became GO or WATCH, and new openings.",
       inputSchema: { type: "object", properties: {} }, run: () => json<Alert[]>(env, origin, "/data/feed.json", []) },
+    ...(env.DB ? ([
+      { name: "find_extension", description: "Extensions by name: the biggest ones with every given word in their name (id, name, users, rating, category, launch and update dates). Also takes an extension id or a store address.",
+        inputSchema: { type: "object", properties: { query: { type: "string", description: "Words of a name, an id, or a store address" } }, required: ["query"] },
+        run: (a: Record<string, unknown>) => searchItems(env.DB!, str(a.query)) },
+      { name: "get_extension", description: "One extension by id: its listing facts, every user count the scan kept for it (a reading about weekly for extensions launched in the last 90 days, about monthly otherwise), the change over a week and a month, whether it left the store, and the publisher's other extensions.",
+        inputSchema: { type: "object", properties: { id: { type: "string", description: "The 32-letter extension id" } }, required: ["id"] },
+        async run(a: Record<string, unknown>) {
+          const page = await itemPage(env.DB!, str(a.id));
+          if (!page) throw new Error("The scan has not read this extension.");
+          return page;
+        } },
+    ] satisfies Tool[]) : []),
     { name: "check_term", description: "Judge any term now with the scan's rules: verdict, score, reasons and the biggest extensions that have the term in their name.",
       inputSchema: { type: "object", properties: { term }, required: ["term"] }, run: (a) => check(str(a.term), env, origin, ctx) },
   ];
@@ -134,6 +175,7 @@ export default {
         throw e;
       }
     }
+    if (url.pathname === "/api/items" || url.pathname === "/api/item") return items(req, url, env, ctx);
     if (url.pathname === "/mcp") return handleMcp(req, tools(env, url.origin, ctx));
     if (url.pathname === "/feed.xml")
       return new Response(atom(await json<Alert[]>(env, url.origin, "/data/feed.json", []), url.origin), { headers: { "Content-Type": "application/atom+xml; charset=utf-8" } });

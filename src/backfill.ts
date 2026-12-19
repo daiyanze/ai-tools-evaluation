@@ -62,6 +62,8 @@ export const ITEMS_SCHEMA = `
 CREATE TABLE IF NOT EXISTS items (id TEXT PRIMARY KEY, name TEXT, users INTEGER, rating REAL, ratings INTEGER, category TEXT,
   created TEXT, updated TEXT, site TEXT, publisher TEXT, summary TEXT, read TEXT);
 CREATE INDEX IF NOT EXISTS items_created ON items (created);
+CREATE INDEX IF NOT EXISTS items_users ON items (users);
+CREATE INDEX IF NOT EXISTS items_publisher ON items (publisher);
 CREATE TABLE IF NOT EXISTS users (id TEXT, day TEXT, users INTEGER, PRIMARY KEY (id, day));
 CREATE TABLE IF NOT EXISTS items_gone (id TEXT PRIMARY KEY, day TEXT);
 `;

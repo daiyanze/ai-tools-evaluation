@@ -52,6 +52,7 @@ A weekly look sees a wave too late. Nichedawn looks every morning and tells you 
 - **Openings.** A term is flagged when its biggest extension left the store, has had no update for a year, or is rated under 3.5.
 - **Track record** at `/record`. Every term the scan flagged, with its leader's users 7, 30 and 90 days later, hits and misses alike, and a table of what entrants got by how late they launched. Nothing on it is picked by hand.
 - **This week** at `/week`. The last seven days on one page: new GO and WATCH terms, the leaders that grew most, the openings.
+- **Extensions** at `/items`. Look up any extension the scan has read by name, id or store address, and see its user counts over time.
 - **Publishers** at `/devs`. Who is behind the new extensions, and who launches in bulk.
 - **Alerts.** An Atom feed at `/feed.xml`, plus an optional daily Slack message and e-mail, for terms that became GO or WATCH and for new openings.
 - **MCP endpoint and downloads.** `/mcp` lets an AI assistant read the scan and run the instant check; `/export` lists every file (CSV and JSON) you can download.
@@ -199,9 +200,10 @@ CI ([`ci.yml`](.github/workflows/ci.yml)) runs the typecheck, the tests and the 
 │   ├── alerts.ts         what is new on a day; feed, Slack and e-mail text
 │   ├── names.ts          the store's name list, as the instant check reads it
 │   ├── live.ts           the instant check
+│   ├── items.ts          extensions by name or id, from D1
 │   ├── mcp.ts            the MCP endpoint
 │   ├── config.ts         watch terms, User-Agent and every threshold
-│   └── index.ts          Worker: password check, then pages, /data/, /api/check, /feed.xml and /mcp
+│   └── index.ts          Worker: password check, then pages, /data/, /api/check, /api/items, /api/item, /feed.xml and /mcp
 ├── web/                  the site (bundled by Bun, no framework)
 │   ├── app.ts            router, scan log (/stats), day and trends pages
 │   ├── home.ts           home page: today's three picks
@@ -210,6 +212,8 @@ CI ([`ci.yml`](.github/workflows/ci.yml)) runs the typecheck, the tests and the 
 │   ├── brief.ts          term brief page, Wins page
 │   ├── kit.ts            starter kit of a term and its .zip (no DOM, tested)
 │   ├── more.ts           Publishers and This week pages
+│   ├── item.ts           Extensions search and one extension's page
+│   ├── itemchart.ts      the user-count chart (no DOM, tested)
 │   ├── model.ts          status, score, theme and filters (no DOM, tested)
 │   └── app.css
 ├── scripts/
@@ -265,6 +269,14 @@ Three signals, written to `runs/<day>/gaps.json` and shown on the day page:
 - **Stale leader**: the biggest extension of a term has `GAP.minUsers` or more users and no update for `GAP.staleDays` (365).
 - **Low-rated leader**: the biggest extension of a term has `GAP.minUsers` or more users and a rating under `GAP.lowRating` (3.5) from at least `GAP.minRatings` (10) ratings.
 
+### Extensions
+
+`/items` finds extensions by the words of their name, by id or by store address, and `/item?id=` shows one: its listing facts, the user counts kept for it as a chart and a table, the change over a week and a month, whether it left the store, and the publisher's other extensions. These two pages are the only ones the Worker answers from D1 ([`src/items.ts`](src/items.ts): `GET /api/items?q=` and `GET /api/item?id=`, each cached for an hour); `wrangler.jsonc` binds the database by name.
+
+The scan does not read every extension every day. One launched in the last `REFRESH.recentDays` (90) days is read about every `REFRESH.recentCycleDays` (7) days, any other about every `REFRESH.cycleDays` (30), and a count is kept only when it changed, so the chart has a point per change seen, not per day. A name search walks the `items` table from the biggest extension down until it has 30 matches, which for a rare word is the whole table (about 415,000 rows read); if you remove the password, put a rate limit in front of `/api/items`.
+
+To try it locally: `bun run d1 <DATA_DIR> --day <day> --local` fills the local database that `bun run dev` serves from.
+
 ### This week and Publishers
 
 The build writes two more files from the data directory:
@@ -285,7 +297,7 @@ The deploy job sends both once a day after the pages are up. Set the variable `S
 
 ### MCP
 
-`POST /mcp` is an MCP server over HTTP with eight tools: `list_days`, `get_day`, `get_term`, `get_brief`, `get_week`, `get_record`, `get_alerts` and `check_term`. Send the password as `Authorization: Bearer <password>`:
+`POST /mcp` is an MCP server over HTTP with ten tools: `list_days`, `get_day`, `get_term`, `get_brief`, `get_week`, `get_record`, `get_alerts`, `find_extension`, `get_extension` and `check_term`. Send the password as `Authorization: Bearer <password>`:
 
 ```sh
 claude mcp add --transport http nichedawn https://<your-worker>/mcp --header "Authorization: Bearer <password>"
@@ -333,6 +345,7 @@ Set under repository **Settings → Secrets and variables → Actions** (needed 
 - [x] Instant check, openings, alerts (feed, Slack, e-mail), MCP endpoint and downloadable data
 - [x] Term brief, prototype prompt and Wins page
 - [x] Low-rated leader signal, Publishers and This week pages
+- [x] Extension pages with user counts over time
 - [ ] Self-serve e-mail subscriptions (needs a sender domain)
 - [ ] Custom domain, then rename the Worker, D1 and data repository to Nichedawn
 - [ ] Public site without the password

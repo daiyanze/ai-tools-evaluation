@@ -1,6 +1,6 @@
 /**
  * The result site: overview (/), one day (/day/<day>), the terms explorer (/terms, in terms.ts), keyword trends (/trends),
- * the instant check (/check) and alerts-and-data page (/export) in extras.ts, the term brief (/term) and Wins (/wins) in brief.ts, and publishers (/devs, /dev) and the week (/week) in more.ts.
+ * the instant check (/check) and alerts-and-data page (/export) in extras.ts, the term brief (/term) and Wins (/wins) in brief.ts, publishers (/devs, /dev) and the week (/week) in more.ts, and extensions by name or id (/items, /item) in item.ts.
  * Pages are drawn in the browser from small JSON files the scan wrote in advance, so the server only
  * hands out files. Charts are inline SVG; every value is also in a table, so nothing depends on hovering.
  */
@@ -11,6 +11,7 @@ import { pager } from "./pager";
 import { termPage, winsPage } from "./brief";
 import { checkPage, exportPage, gapsBlock } from "./extras";
 import { devPage, devsPage, recordPage, weekPage } from "./more";
+import { itemPage, itemsPage } from "./item";
 import { termsPage } from "./terms";
 import { bindLangButton, startI18n } from "./i18n";
 
@@ -371,7 +372,7 @@ async function trends() {
 async function route() {
   tip.style.display = "none";
   const p = location.pathname;
-  document.querySelectorAll(".nav a").forEach((a) => a.toggleAttribute("aria-current", (a as HTMLAnchorElement).pathname === (p.startsWith("/day/") ? "/stats" : p === "/term" ? "/terms" : p === "/dev" ? "/devs" : p)));
+  document.querySelectorAll(".nav a").forEach((a) => a.toggleAttribute("aria-current", (a as HTMLAnchorElement).pathname === (p.startsWith("/day/") ? "/stats" : p === "/term" ? "/terms" : p === "/dev" ? "/devs" : p === "/item" ? "/items" : p)));
   rail.classList.remove("open");
   menu.setAttribute("aria-expanded", "false");
   try {
@@ -387,6 +388,8 @@ async function route() {
     else if (p === "/record") await recordPage({ app, esc, fmt, bindTips, loadJson: load });
     else if (p === "/check") await checkPage({ app, esc, fmt, bindTips, loadJson: load });
     else if (p === "/export") await exportPage({ app, esc, fmt, bindTips, loadJson: load });
+    else if (p === "/items") await itemsPage({ app, esc, fmt, bindTips, loadJson: load });
+    else if (p === "/item") await itemPage({ app, esc, fmt, bindTips, loadJson: load });
     else if (p === "/stats") await overview();
     else await homePage({ app, esc, fmt, bindTips, loadJson: load });
   } catch (e) {
