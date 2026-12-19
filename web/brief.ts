@@ -3,37 +3,54 @@
  * and the Wins page (/wins): extensions built from terms found here, with their users over time.
  */
 import { prototypePrompt, type Brief } from "../src/brief";
-import { JUDGE as J } from "../src/config";
 import type { CheckResult } from "../src/live";
+import type { Payoff } from "../src/record";
 import type { TermIndex, Win } from "../src/types";
 import { kitSlug, starterKit, zipStore } from "./kit";
+import { checks, evidenceOfBrief, lateBand, reading } from "./reading";
 import type { Ctx } from "./terms";
+import { callHtml, checksHtml, help, oddsHtml, signsHtml } from "./ui";
 
 const q = encodeURIComponent;
 const storePage = (id: string) => `https://chromewebstore.google.com/detail/x/${id}`;
 type H = Pick<Ctx, "esc" | "fmt">;
 
-/** The brief as HTML. Call bindBrief on the container afterwards to make the copy button work. */
-export function briefHtml(b: Brief, { esc, fmt }: H): string {
-  const list = (xs: string[]) => `<ul>${xs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
+/**
+ * How to build it, in three short lists: what people expect to find, where the biggest one is weak,
+ * and what to be careful about. All three are read off the store data; reviews are not read.
+ */
+export function planHtml(b: Brief, { esc, fmt }: H): string {
+  const list = (xs: string[], none: string) => (xs.length ? `<ul>${xs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : `<p class="meta">${none}</p>`);
+  const beat = [...b.weak, ...(b.gap ? [`${b.gap.name} has had no update for ${fmt(b.gap.days)} days.`] : [])];
+  const careful = [...b.flags, ...(b.host ? [`Depends on ${b.host}: a change there can break it.`] : [])];
+  return `<div class="plan">
+<section><h3 class="lab" title="Words rivals put next to the term in their names: the features people expect to find">Must have</h3>${b.hints.length ? `<p class="chips">${b.hints.map((w) => `<span class="chipst s-dormant">${esc(w)}</span>`).join("")}</p>` : `<p class="meta">No pattern yet.</p>`}</section>
+<section><h3 class="lab" title="Weak points of the biggest extension, read off its store page. Reviews are not read.">Beat the leader on</h3>${list(beat, "Nothing obvious.")}</section>
+<section><h3 class="lab" title="What can get an extension for this term rejected, broken or stuck">Careful</h3>${list(careful, "Nothing flagged.")}</section></div>`;
+}
+
+/**
+ * The brief as HTML, verdict first: the call and why, the three signs, the odds of launching this late,
+ * then how to build it and who is there. Call bindBrief on the container afterwards to make the buttons work.
+ */
+export function briefHtml(b: Brief, { esc, fmt }: H, payoff?: Payoff | null): string {
+  const ev = evidenceOfBrief(b), r = reading(ev);
   const when = b.entrants ? `First launch ${fmt(b.wave_days)} day(s) ago · ${fmt(b.entrants)} in the last 120 days` : "No new extension uses this term yet";
   const rows = b.rivals.map((r, i) => `<tr><td>${i ? "" : "<b>"}<a href="${storePage(r.id)}">${esc(r.name)}</a>${i ? "" : "</b>"}${r.publisher_id ? `<br><a class="meta" href="/dev?id=${q(r.publisher_id)}">${esc(r.publisher || "publisher")}</a>` : ""}</td>
 <td class="n">${fmt(r.users)}</td><td class="n">${r.age ?? ""}</td><td class="n">${r.rating !== null && (r.ratings ?? 0) > 0 ? `${r.rating.toFixed(1)} (${fmt(r.ratings)})` : ""}</td><td class="n">${r.updated_days ?? ""}</td></tr>`);
-  return `<div class="card term"><h3><span class="chipst v-${b.verdict.toLowerCase()}"><i></i>${b.verdict}</span>${esc(b.term)}
-<span class="meta">score ${b.score} · <a href="https://chromewebstore.google.com/search/${q(b.term)}">store search</a> · <a href="/trends?t=${q(b.term)}">trend</a></span></h3>
-<p class="why">${esc(b.reasons)}</p>
-${b.days_left !== null ? `<div class="window${b.days_left ? "" : " shut"}"><div class="wbar" role="img" aria-label="${b.days_left} of ${J.lateDays} days left"><i style="width:${(100 * b.days_left) / J.lateDays}%"></i></div><p><b>${b.days_left ? `${b.days_left} day(s) left` : "Window closed"}</b>
-<span class="meta">${b.days_left ? (b.closes_by === "leader" ? `at its pace the leader passes ${fmt(J.lateLeader)} users by then` : `until the first launch is ${J.lateDays} days old`) : ""} · <a href="/record">why timing decides</a></span></p></div>` : ""}
-<p class="acts"><button type="button" class="primary copyp">Copy prompt</button><button type="button" class="kit" title="A folder Chrome can load as it is: manifest, empty popup, the prompt and a listing draft">Starter kit (.zip)</button><span class="meta small copied" aria-live="polite"></span></p></div>
-<div class="grid2"><div><h2>Timing</h2><div class="card"><p>${esc(when)}</p>
-${b.host ? `<p class="meta">About <b>${esc(b.host)}</b>${b.category ? ` · category ${esc(b.category)}` : ""}</p>` : b.category ? `<p class="meta">Category ${esc(b.category)}</p>` : ""}</div></div>
-<div><h2>What is left open</h2><div class="card">${b.weak.length ? list(b.weak) : "<p class='meta'>Nothing obvious in the store data.</p>"}
-${b.gap ? `<p class="meta">Opening: ${esc(b.gap.name)} has had no update for ${fmt(b.gap.days)} days.</p>` : ""}
-${b.flags.length ? list(b.flags) : ""}</div></div></div>
+  return `<div class="card lead term" title="${esc(b.reasons)}"><div class="leadhead">${callHtml(r)}<p class="why">${esc(r.why)}</p>
+<span class="meta"><a href="https://chromewebstore.google.com/search/${q(b.term)}">store search</a> · <a href="/trends?t=${q(b.term)}">trend</a></span></div>
+${signsHtml(r, esc)}
+${b.entrants ? oddsHtml(lateBand(payoff, b.wave_days), fmt) : ""}
+<p class="acts"><button type="button" class="primary copyp">Copy prompt</button><button type="button" class="kit" title="A folder Chrome can load as it is: manifest, empty popup, the prompt and a listing draft">Starter kit (.zip)</button><span class="meta small copied" aria-live="polite"></span></p>
+<p class="meta small">${esc(when)}${b.host ? ` · about ${esc(b.host)}` : ""}${b.category ? ` · ${esc(b.category)}` : ""}</p></div>
+<h2>Start checklist${help("<p>The first four must all hold for the scan to call a term <b>Build now</b>: the term is new, people are installing, nobody owns it yet, and the entrants are real. They come from waves watched in the store in late 2026 and will be tuned against the track record.</p><p>The last two make a good moment better: followers that grow show there is room for more than one, and a weak leader can be overtaken.</p>")}</h2>
+<div class="card">${checksHtml(checks(ev), esc)}</div>
+<h2>How to build it</h2>
+<div class="card">${planHtml(b, { esc, fmt })}</div>
 <h2>Who is there</h2>
 ${rows.length ? `<div class="card scroll"><table><thead><tr><th>extension</th><th class="n">users</th><th class="n">days since launch</th><th class="n">rating (count)</th><th class="n">days since update</th></tr></thead><tbody>${rows.join("")}</tbody></table>
 <p class="meta">${fmt(b.matched)} extension(s) have the term in their name; the biggest ${rows.length} are shown.</p></div>` : "<div class='card'><p class='meta'>Nobody yet.</p></div>"}
-${b.hints.length ? `<h2 title="Taken from rivals' names: a hint at the features people offer, not a list of what users want">Words rivals use</h2><div class="card"><p>${b.hints.map((w) => `<span class="chipst s-dormant">${esc(w)}</span>`).join(" ")}</p></div>` : ""}
 <details><summary>Prototype prompt</summary><pre class="mono prompt" style="white-space:pre-wrap">${esc(prototypePrompt(b))}</pre></details>`;
 }
 
@@ -99,12 +116,12 @@ export async function termPage({ app, esc, fmt, loadJson }: Ctx) {
   document.title = `${term || "Term"} · Nichedawn`;
   if (!term) return void (app.innerHTML = `<h1>Term</h1><p class="meta">No term given. <a href="/check">Check a term</a>.</p>`);
   app.innerHTML = `<h1>${esc(term)}</h1><p class="loading">Reading the store…</p>`;
-  const got = await loadBrief(term, loadJson);
+  const [got, payoff] = await Promise.all([loadBrief(term, loadJson), loadJson<Payoff | null>("/data/index/payoff.json").catch(() => null)]);
   if ("error" in got) return void (app.innerHTML = `<h1>${esc(term)}</h1><p class="err">${esc(got.error)}</p>`);
   const b = got.brief, r = got.live;
   const from = got.day ? `From the scan of <a href="/day/${got.day}">${got.day}</a>.`
     : `The daily scan has not written a brief for this term; this one was read from the store now${r?.partial ? ` and counts ${fmt(r.counted)} of ${fmt(r.matched)} matching extensions` : ""}.`;
-  app.innerHTML = `<h1>${esc(term)}</h1><p class="sub">${from}</p>${briefHtml(b, { esc, fmt })}`;
+  app.innerHTML = `<h1>${esc(term)}</h1><p class="sub">${from}</p>${briefHtml(b, { esc, fmt }, payoff)}`;
   bindBrief(app, b);
 }
 

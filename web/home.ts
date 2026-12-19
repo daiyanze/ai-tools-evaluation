@@ -1,17 +1,19 @@
 /**
  * The home page (/): for someone who has never seen the site. It answers "what should I build today?"
- * with the three best terms of the latest scans, each in plain words, and one button that copies a
- * prompt to start building. Everything else on the site is one link away, not in the way.
+ * verdict first: the best term of the latest scans with its call, the three signs behind it, the odds
+ * of launching this late and how to build it; then the next two, and how past calls turned out.
+ * Nothing has to be filtered or sorted to get there. Everything else on the site is one link away.
  */
-import { JUDGE as J } from "../src/config";
-import { prototypePrompt } from "../src/brief";
+import { prototypePrompt, type Brief } from "../src/brief";
+import type { Payoff, TrackRecord } from "../src/record";
 import type { DayMeta } from "../src/types";
-import { copyWhenReady, loadBrief } from "./brief";
-import { daysLeft, hasPrefs, NO_PREFS, pickToday, plain, prefsFromText, prefsToText, termsFromCsv, type DayTerms, type Pick3, type Prefs } from "./model";
+import { copyWhenReady, loadBrief, planHtml } from "./brief";
+import { checks, evidenceOfTerm, lateBand, reading } from "./reading";
+import { callHtml, checksHtml, help, oddsHtml, signsHtml } from "./ui";
+import { hasPrefs, NO_PREFS, pickToday, plain, prefsFromText, prefsToText, termsFromCsv, type DayTerms, type Pick3, type Prefs } from "./model";
 import type { Ctx } from "./terms";
 
 const q = encodeURIComponent;
-const cls = (s: string) => "s-" + s.toLowerCase().replace(/\s+/g, "-");
 /** How many past scans may fill the three places when the newest has fewer good terms. */
 const LOOK_BACK = 7;
 
@@ -19,7 +21,7 @@ export async function homePage({ app, esc, fmt, loadJson }: Ctx) {
   document.title = "Nichedawn: what to build today";
   const days = await loadJson<Record<string, DayMeta>>("/data/index/days.json");
   const ds = Object.keys(days).sort().reverse().slice(0, LOOK_BACK);
-  const head = `<div class="hero"><h1>What to build today</h1><p class="sub">New Chrome Web Store search terms that are still open.</p></div>`;
+  const head = `<div class="hero"><h1>What to build today${help("<p><b>Build now</b>, <b>Watch</b> or <b>Skip</b> is the scan\u2019s call for a term, made from three signs: <b>Demand</b> (is the leading extension gaining users), <b>Room</b> (how small or weak the biggest one still is) and <b>Timing</b> (days left before a new launch counts as late).</p><p>The odds line counts what became of earlier launches that were as late as yours would be. Every call is kept and read again 7, 30 and 90 days later on the track record.</p><p>All of it is read off public store pages. User counts are rounded by the store, and reviews are not read.</p>")}</h1><p class="sub">One call per term, with the evidence. No tables to dig through.</p></div>`;
   if (!ds.length) return void (app.innerHTML = head + "<p class='meta'>No finished scan yet.</p>");
 
   const loaded: DayTerms[] = (await Promise.all(ds.map(async (day) => {
@@ -37,15 +39,32 @@ export async function homePage({ app, esc, fmt, loadJson }: Ctx) {
   const RIVALS: [number, string][] = [[Infinity, "Any"], [1, "≤ 1"], [5, "≤ 5"]];
   const latest = ds[0], total = loaded[0]?.day === latest ? loaded[0].terms.length : 0;
 
+  // briefs of the days the picks can come from, and what the calls are measured against
+  const [briefs, payoff, rec] = await Promise.all([
+    Promise.all(loaded.map(async (d) => [d.day, await loadJson<Record<string, Brief>>(`/data/runs/${d.day}/briefs.json`).catch(() => ({} as Record<string, Brief>))] as const)).then((x) => new Map(x)),
+    loadJson<Payoff | null>("/data/index/payoff.json").catch(() => null),
+    loadJson<TrackRecord | null>("/data/record.json").catch(() => null),
+  ]);
+
   const card = (t: Pick3, i: number) => {
-    const p = plain(t), left = daysLeft(t) ?? 0;
-    return `<article class="card pick${t.open ? "" : " shut"}${t.fits ? " fit" : ""}" data-term="${esc(t.term)}" title="${esc(p.now)} ${esc(p.window)}">
-<div class="pickhead"><span class="rank mono">${i + 1}</span><h2><a href="/term?t=${q(t.term)}">${esc(t.term)}</a></h2><span class="chipst ${cls(t.status)}"><i></i>${t.status}</span></div>
-<div class="left"><b class="mono">${t.open ? left : "0"}</b><span>${t.open ? `day${left === 1 ? "" : "s"} left` : "days left · window closed"}</span></div>
-<div class="wbar" role="img" aria-label="${left} of ${J.lateDays} days left"><i style="width:${(100 * left) / J.lateDays}%"></i></div>
-<dl class="facts"><div><dt>extensions</dt><dd class="mono">${fmt(t.entrants)}</dd></div><div><dt>top users</dt><dd class="mono">${fmt(t.leaderUsers)}</dd></div><div><dt>per day</dt><dd class="mono">${t.pace ? "+" + fmt(t.pace) : "0"}</dd></div></dl>
-<div class="acts"><button type="button" class="${t.open ? "primary " : ""}copy">Copy prompt</button><a class="btn" href="/term?t=${q(t.term)}">Brief</a><span class="meta small note" aria-live="polite">${t.fits ? `<span class="moved">for you</span> ` : ""}${t.day === latest ? "" : `scan ${t.day.slice(5)}`}</span></div></article>`;
+    const p = plain(t), b = briefs.get(t.day)?.[t.term], ev = evidenceOfTerm(t, b), r = reading(ev), lead = i === 0;
+    // a pick from an older scan is called by where it stands now: a window that has closed since is a skip
+    if (!t.open && r.tone !== "skip") Object.assign(r, { call: "Skip", tone: "skip", why: "The early window has closed: later copies usually stay small." });
+    return `<article class="card pick${lead ? " lead" : ""}${t.open ? "" : " shut"}${t.fits ? " fit" : ""}" data-term="${esc(t.term)}" title="${esc(p.now)}">
+<div class="leadhead">${callHtml(r)}<h2><a href="/term?t=${q(t.term)}">${esc(t.term)}</a></h2></div>
+<p class="why">${esc(r.why)}</p>
+${signsHtml(r, esc)}
+${lead ? checksHtml(checks(ev), esc, true) : ""}
+${lead ? oddsHtml(lateBand(payoff, t.age), fmt) : ""}
+${lead && b ? planHtml(b, { esc, fmt }) : ""}
+<div class="acts"><button type="button" class="${r.tone === "skip" ? "" : "primary "}copy">Copy prompt</button><a class="btn" href="/term?t=${q(t.term)}">Brief</a><span class="meta small note" aria-live="polite">${t.fits ? `<span class="moved">for you</span> ` : ""}${t.day === latest ? "" : `scan ${t.day.slice(5)}`}</span></div></article>`;
   };
+
+  // how past calls turned out, in one line: the calls made, and how many could be read again a week later
+  const due7 = rec ? [...rec.checkpoints.GO, ...rec.checkpoints.WATCH].filter((c) => c.days === 7) : [];
+  const read7 = due7.reduce((a, c) => a + c.measured, 0), k1 = due7.reduce((a, c) => a + c.k1, 0);
+  const first7 = rec ? new Date(Date.parse(rec.from) + 7 * 864e5).toISOString().slice(0, 10) : "";
+  const score = rec ? `<a class="scored" href="/record"><span class="lab">Scored in public</span><b class="mono">${fmt(rec.flagged)}</b><span>call${rec.flagged === 1 ? "" : "s"} since ${rec.from}</span>${read7 ? `<b class="mono">${fmt(k1)} of ${fmt(read7)}</b><span>at 1,000+ users a week later</span>` : `<span class="meta">first results ${first7}</span>`}<span class="go">Track record →</span></a>` : "";
 
   app.innerHTML = `${head}
 <div class="fbar rows prefs" role="group" aria-label="Pick for me">
@@ -54,14 +73,17 @@ ${themes.length ? `<div class="frow"><span class="lab">I know</span><span class=
 <span class="lab" title="The most extensions you are willing to be up against">Rivals</span><span class="fgroup">${RIVALS.map(([v, n]) => `<button type="button" class="pill" data-rivals="${v}">${n}</button>`).join("")}</span>
 <span class="right"><span id="hfit" class="meta small mono" aria-live="polite"></span><button type="button" id="hreset">Reset</button></span></div></div>
 <div id="picks"></div>
-<ol class="flow" aria-label="How to use a pick"><li>Pick a term</li><li>Copy the prompt</li><li>Paste into Claude Code or Cursor</li></ol>
+${score}
+<ol class="flow" aria-label="How to use a pick"><li>Read the call</li><li>Copy the prompt</li><li>Paste into Claude Code or Cursor</li></ol>
 <div class="fbar"><form id="hcheck" class="acts grow"><input type="search" id="hq" placeholder="Check your own idea, e.g. youtube transcript export" aria-label="A term to check" required><button type="submit">Check</button></form>
 <span class="right"><a class="btn" href="/terms">All ${total ? fmt(total) + " " : ""}terms</a><a class="btn" href="/week">This week</a></span></div>`;
 
   const box = document.getElementById("picks")!;
   function draw() {
     const picks = pickToday(loaded, 3, prefs);
-    box.innerHTML = picks.length ? `<div class="picks">${picks.map(card).join("")}</div>` : `<div class="card"><p><b>Nothing new and open today.</b> Check an idea of your own below.</p></div>`;
+    // a pick leads only when the scan calls it worth building or watching; on a day without one, the page says so
+    const top = picks[0]?.open && picks[0].verdict !== "SKIP" ? 1 : 0;
+    box.innerHTML = picks.length ? `${top ? card(picks[0], 0) : `<div class="card quiet"><b>Nothing worth building today.</b><span class="meta">The closest calls:</span></div>`}${picks.length > top ? `<div class="picks">${picks.slice(top).map((t, i) => card(t, i + 1)).join("")}</div>` : ""}` : `<div class="card"><p><b>Nothing new and open today.</b> Check an idea of your own below.</p></div>`;
     app.querySelectorAll<HTMLElement>("[data-theme]").forEach((b) => b.setAttribute("aria-pressed", String(prefs.themes.includes(b.dataset.theme!))));
     app.querySelectorAll<HTMLElement>("[data-time]").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.time) === prefs.needDays)));
     app.querySelectorAll<HTMLElement>("[data-rivals]").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.rivals) === prefs.maxRivals)));
