@@ -65,7 +65,20 @@ jobs:
       - name: Set the page password
         if: steps.gate.outputs.go == 'true' && env.VIEW_PASSWORD != ''
         run: printf '%s' "$VIEW_PASSWORD" | bunx wrangler secret put VIEW_PASSWORD
+      - name: Give the Worker's watchdog its alert channels
+        # src/watch.ts: without these it can only write to the Worker's log
+        if: steps.gate.outputs.go == 'true'
+        run: |
+          for name in SLACK_WEBHOOK_URL RESEND_API_KEY ALERT_EMAIL_FROM ALERT_EMAIL_TO; do
+            value="${!name}"
+            [ -n "$value" ] && printf '%s' "$value" | bunx wrangler secret put "$name"
+          done
+          exit 0
       - name: Send the day's alerts
         # once a day, after the pages are up (not on a push); does nothing without a Slack or e-mail secret
         if: steps.gate.outputs.go == 'true' && env.DATA_REPO_TOKEN != '' && github.event_name != 'push' && (env.SLACK_WEBHOOK_URL != '' || env.RESEND_API_KEY != '')
         run: bun run notify data --day "$(TZ=Asia/Tokyo date +%F)"
+      - name: Check that today's scan arrived
+        # the daily run only: no results for today by now means the scan did not run or failed, and a failed run here is the alarm
+        if: steps.gate.outputs.go == 'true' && env.DATA_REPO_TOKEN != '' && github.event_name == 'schedule'
+        run: bun run health data --day "$(TZ=Asia/Tokyo date +%F)"

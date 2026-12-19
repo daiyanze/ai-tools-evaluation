@@ -93,12 +93,23 @@ For each term the scan looks up the extensions whose name contains it (from the 
 
 | When (JST) | What | Where |
 | --- | --- | --- |
-| 06:30 | `bun run scan` runs the whole scan, then the rolling re-read | GitHub Actions, [`scan.yml`](.github/workflows/scan.yml) |
+| 06:30 | `bun run scan` checks the sentinels, runs the whole scan, then the rolling re-read | GitHub Actions, [`scan.yml`](.github/workflows/scan.yml) |
 | right after | results committed to the private data repository | `daiyanze/nichedawn-data` |
 | right after | the same day written to Cloudflare D1 | database `nichedawn` |
 | 08:00 | extra data taken in (if any), pages rebuilt and deployed | Worker `nichedawn`, [`deploy.yml`](.github/workflows/deploy.yml) |
+| 09:30 | the Worker checks that today's results are in D1 | cron trigger, [`src/watch.ts`](src/watch.ts) |
 
 Both workflows can also be started by hand from the Actions tab. The Worker only serves pages (behind a password); it never scans.
+
+### Health checks
+
+The parser finds its fields by their place in the store's data, so a store redesign would not crash the scan: it would write wrong numbers. Three checks guard against that and against a store that refuses us ([`src/health.ts`](src/health.ts)):
+
+- **Sentinels.** Before anything else the scan reads six old, well-known extensions and compares launch date, publisher and user count with what is known. Fewer than four reading as known stops the scan; nothing is saved.
+- **Sitemap.** A list more than 5% shorter than the previous snapshot is a partial answer (everything missing would count as delisted). The scan stops.
+- **The day.** After the results are written, `runs/<day>/health.json` lists the problems: more than 10% of the pages of one kind failed, the sitemap grew more than 5% in one step, or the store refused the re-read. The results are kept, and the last step of `scan.yml` (`bun run health`) fails the run.
+
+A failed run is the alarm: GitHub e-mails the repository owner. Two more checks catch a scan that never ran: the daily deploy fails when today's results are missing, and the Worker's cron trigger looks for today in D1 and posts to Slack or by e-mail (the same secrets as the alerts; without them it only writes to the Worker's log).
 
 ### Verdicts
 
@@ -155,6 +166,9 @@ bun run judge [DATA_DIR] [--day YYYY-MM-DD]
 
 # send the day's alerts to Slack and/or by e-mail (--dry prints them instead)
 bun run notify [DATA_DIR] [--day YYYY-MM-DD] [--dry]
+
+# exit 1 when a day's scan is missing or had problems (see Health checks)
+bun run health [DATA_DIR] [--day YYYY-MM-DD]
 ```
 
 ### Backfill: read the whole store once
@@ -204,6 +218,8 @@ CI ([`ci.yml`](.github/workflows/ci.yml)) runs the typecheck, the tests and the 
 │   ├── items.ts          extensions by name or id, from D1
 │   ├── boards.ts         new, gone and rising extensions of the whole store, from D1
 │   ├── mcp.ts            the MCP endpoint
+│   ├── health.ts         sentinels and the day's health (is the scan to be trusted?)
+│   ├── watch.ts          the Worker's daily check that the scan arrived
 │   ├── config.ts         watch terms, User-Agent and every threshold
 │   └── index.ts          Worker: password check, then pages, /data/, /api/check, /api/items, /api/item, /api/board, /feed.xml and /mcp
 ├── web/                  the site (bundled by Bun, no framework)
@@ -224,6 +240,7 @@ CI ([`ci.yml`](.github/workflows/ci.yml)) runs the typecheck, the tests and the 
 │   ├── judge.ts          bun run judge
 │   ├── extra.ts          bun run extra
 │   ├── notify.ts         bun run notify
+│   ├── health.ts         bun run health
 │   ├── d1.ts             bun run d1, and the D1 tables
 │   └── build.ts          bun run build
 ├── test/                 bun test

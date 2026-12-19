@@ -7,6 +7,9 @@
  * extension read so far), runs/<day>/ (evidence.json, report.csv, judged.csv, new.csv, summary.md,
  * new.txt, day.json; 30 days), index/ (days.json, terms.json; 90 days).
  *
+ * Before anything else it reads a few well-known extensions (src/health.ts) and stops when they do not read as
+ * known; at the end it writes runs/<day>/health.json.
+ *
  * It reads the store's sitemap and extension detail pages, nothing else, as USER_AGENT.
  */
 import { runScan, type Runner } from "../src/flow";
@@ -54,5 +57,8 @@ console.log("done", out);
 const summary = process.env.GITHUB_STEP_SUMMARY;
 if (summary) {
   const md = (await c.store.getText(`runs/${day}/summary.md`)) ?? "";
-  await Bun.write(summary, md + `\n\n${out.ids} ids, ${out.new} new, ${out.gone} delisted, ${out.seconds}s.\n`);
+  const lines = [...out.health.problems.map((p) => `- **Problem:** ${p}`), ...out.health.notes.map((n) => `- Note: ${n}`)];
+  await Bun.write(summary, md + `\n\n${out.ids} ids, ${out.new} new, ${out.gone} delisted, ${out.seconds}s.\n` + (lines.length ? `\n## Health\n\n${lines.join("\n")}\n` : ""));
 }
+// the results are written either way; `bun run health` (the workflow's last step) fails the run on the problems
+for (const p of out.health.problems) console.log(`::warning::${p}`);
