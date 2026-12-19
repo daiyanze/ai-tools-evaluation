@@ -17,6 +17,7 @@ type Days = Record<string, DayMeta>;
 
 const app = document.getElementById("app")!;
 const tip = document.getElementById("tip")!;
+const rail = document.querySelector<HTMLElement>(".rail")!, menu = document.getElementById("menu")!;
 const cache = new Map<string, Promise<unknown>>();
 
 function load<T>(url: string): Promise<T> {
@@ -372,8 +373,8 @@ async function route() {
   tip.style.display = "none";
   const p = location.pathname;
   document.querySelectorAll(".nav a").forEach((a) => a.toggleAttribute("aria-current", (a as HTMLAnchorElement).pathname === (p.startsWith("/day/") ? "/stats" : p === "/term" ? "/terms" : p === "/dev" ? "/devs" : p)));
-  const more = document.querySelector<HTMLDetailsElement>(".nav details");
-  if (more) { more.open = false; more.classList.toggle("cur", !!more.querySelector("a[aria-current]")); }
+  rail.classList.remove("open");
+  menu.setAttribute("aria-expanded", "false");
   try {
     const m = p.match(/^\/day\/(\d{4}-\d{2}-\d{2})$/);
     if (m) await dayPage(m[1]);
@@ -394,10 +395,12 @@ async function route() {
   }
 }
 
+/** A link inside the site: the right column fades to the new page where the browser can do that. */
 function go(href: string) {
   history.pushState(null, "", href);
   scrollTo(0, 0);
-  route();
+  if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) document.startViewTransition(route);
+  else route();
 }
 
 document.addEventListener("click", (e) => {
@@ -425,13 +428,34 @@ document.addEventListener("click", (e) => {
   label();
 }
 
-// The "More" menu closes on a click outside it and on Escape.
+// A "?" help box closes on a click outside it and on Escape.
 document.addEventListener("click", (e) => {
-  document.querySelectorAll<HTMLDetailsElement>(".nav details[open], details.help[open]").forEach((d) => { if (!d.contains(e.target as Node)) d.open = false; });
+  document.querySelectorAll<HTMLDetailsElement>("details.help[open]").forEach((d) => { if (!d.contains(e.target as Node)) d.open = false; });
 });
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") document.querySelectorAll<HTMLDetailsElement>(".nav details[open], details.help[open]").forEach((d) => { d.open = false; d.querySelector("summary")?.focus(); });
+  if (e.key === "Escape") document.querySelectorAll<HTMLDetailsElement>("details.help[open]").forEach((d) => { d.open = false; d.querySelector("summary")?.focus(); });
 });
+
+// ---------------------------------------------------------------- rail
+
+// On a narrow window the pages list folds under a Menu button.
+menu.onclick = () => menu.setAttribute("aria-expanded", String(rail.classList.toggle("open")));
+
+/** The foot of the rail: the last 14 scans as squares (darker = more terms worth a look), and the newest in words. */
+const SLOTS = 14;
+load<Days>("/data/index/days.json").then((days) => {
+  const ds = Object.keys(days).sort().slice(-SLOTS), box = document.getElementById("scans")!;
+  if (!ds.length) return;
+  const latest = ds[ds.length - 1], m = days[latest], calls = (d: DayMeta) => (d.go || 0) + (d.watch || 0);
+  const cell = (d: string) => {
+    const x = days[d], n = calls(x);
+    return `<a href="/day/${d}" style="--c:var(--sh${x.go ? 3 : n > 1 ? 2 : n ? 1 : 0})" aria-label="Scan of ${d}" data-v="${d}" data-l="${fmt(x.new)} new extensions, ${x.go || 0} to build, ${x.watch || 0} to watch"></a>`;
+  };
+  box.innerHTML = `<div class="cells">${"<i></i>".repeat(SLOTS - ds.length)}${ds.map(cell).join("")}</div>
+<a href="/day/${latest}"><b>Scan of ${latest.slice(5)}</b><br>${fmt(m.checked)} terms checked, ${calls(m)} worth a look</a>`;
+  document.getElementById("nterms")!.textContent = m.checked ? String(m.checked) : "";
+  bindTips(box);
+}).catch(() => { /* the page itself reports a data error */ });
 
 addEventListener("popstate", route);
 route();
