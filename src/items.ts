@@ -7,6 +7,8 @@
  * once a week, any other about once a month, and a count is kept only when it changed. So a history
  * is a few dated readings, not a daily line.
  */
+import { ITEMS_SCHEMA } from "./backfill";
+
 /** The part of D1 used here, so the tests can run the same SQL on bun:sqlite. */
 export interface Db {
   prepare(sql: string): { bind(...values: unknown[]): { all<T>(): Promise<{ results: T[] }> } };
@@ -57,6 +59,17 @@ export interface ItemPage {
 }
 
 export class ItemError extends Error {}
+
+/**
+ * Creates the store-wide tables when they are not there yet. The scan creates them on its first run after
+ * they were introduced, and the pages can be deployed before that; without this, every lookup fails until then.
+ */
+export async function ensureTables(db: Db): Promise<void> {
+  for (const sql of ITEMS_SCHEMA.split(";").map((x) => x.trim()).filter((x) => x.startsWith("CREATE TABLE"))) await db.prepare(sql).bind().all();
+}
+
+/** True for the error a query gives when one of its tables does not exist. */
+export const missingTable = (e: unknown) => /no such table/i.test(String((e as Error)?.message ?? e));
 
 const ID = /^[a-p]{32}$/;
 const HIT = "id, name, users, rating, ratings, category, created, updated";
