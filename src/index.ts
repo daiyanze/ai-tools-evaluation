@@ -6,7 +6,7 @@
  *
  * Besides the files: /api/check?term= (the instant check, live.ts), /api/items?q= and /api/item?id=
  * (extensions by name or id, from D1: items.ts), /api/board?kind= (new, gone and rising extensions, from D1: boards.ts), /feed.xml (alerts, alerts.ts) and /mcp (mcp.ts).
- * Once a day a cron trigger checks that the scan arrived (watch.ts).
+ * The API paths are limited per visitor (limit.ts). Once a day a cron trigger checks that the scan arrived (watch.ts).
  */
 import { atom, type Alert } from "./alerts";
 import { prototypePrompt, type Brief } from "./brief";
@@ -15,12 +15,13 @@ import { parseItems } from "./cws";
 import { board } from "./boards";
 import { ensureTables, ItemError, itemPage, missingTable, searchItems, type Db } from "./items";
 import { checkTerm, CheckError, cleanTerm, type CheckDeps, type CheckResult } from "./live";
+import { limited, type LimitEnv } from "./limit";
 import { handleMcp, type Tool } from "./mcp";
 import { parseNames } from "./names";
 import type { DayData, DayMeta, Item, TermIndex } from "./types";
 import { watch, type WatchEnv } from "./watch";
 
-export interface Env extends WatchEnv {
+export interface Env extends WatchEnv, LimitEnv {
   ASSETS: Fetcher;
   VIEW_PASSWORD?: string;
   /** "off": the instant check reads no store pages and answers from the catalog only */
@@ -186,6 +187,8 @@ export default {
     if (!authorized(req, env))
       return new Response("Password required", { status: 401, headers: { "WWW-Authenticate": 'Basic realm="nichedawn"' } });
     const url = new URL(req.url);
+    const over = await limited(req, url.pathname, env);
+    if (over) return over;
     if (url.pathname === "/api/check") {
       try {
         return Response.json(await check(url.searchParams.get("term") ?? "", env, url.origin, ctx));
