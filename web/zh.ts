@@ -1,0 +1,299 @@
+/**
+ * The Chinese wording of the site. The pages are written in English; when the visitor picks 中文,
+ * i18n.ts puts every piece of text a page draws through `zh()` and shows what comes back.
+ *
+ * PHRASES holds whole pieces of text (or the inner HTML of a paragraph, when the words wrap tags).
+ * RULES holds the ones with a number, a date or a name in them. Text that matches neither stays in
+ * English, so a new English line is never lost, only untranslated until it is added here.
+ * What the scan wrote (term names, extension names, the scan's own reasons) is data and is left alone.
+ * No DOM in this file.
+ */
+
+const PHRASES: Record<string, string> = {
+  // ---- rail and shared parts
+  "Decide": "决策", "Evidence": "证据", "Data": "数据",
+  "Today": "今日", "Explore": "探索", "This week": "本周", "Check an idea": "查一个想法",
+  "Keyword trends": "关键词走势", "Publishers": "发布者", "Track record": "战绩", "Wins": "成果",
+  "Alerts and data": "提醒与数据", "Scan log": "扫描记录", "Menu": "菜单", "Pages": "页面",
+  "Loading…": "加载中…", "About this page": "关于本页", "Switch theme": "切换主题",
+  "Switch to dark theme": "切换到深色主题", "Switch to light theme": "切换到浅色主题",
+  "No finished scan yet.": "还没有完成的扫描。",
+  "Rows": "每页", "Rows per page": "每页行数", "‹ Prev": "‹ 上一页", "Next ›": "下一页 ›", "First page": "第一页", "Last page": "最后一页",
+  "GO": "GO", "WATCH": "WATCH", "SKIP": "SKIP",
+
+  // ---- the call, the three signs, the checklist
+  "Build now": "现在做", "Watch": "观察", "Skip": "跳过",
+  "Demand": "需求", "Room": "空间", "Timing": "时机",
+  "none": "无", "weak": "弱", "fair": "中", "strong": "强",
+  "no extension yet": "还没有插件", "leader not growing": "领头者没在涨", "spam listings": "刷量上架", "nobody there": "还没人做",
+  "no wave yet": "还没起势", "window closed": "窗口已关",
+  "Early and open, but demand is not proven yet.": "还早、还有空间，但需求没被证实。",
+  "There is demand, but little time is left.": "有需求，但剩下的时间不多。",
+  "Promising, but one more scan should confirm it.": "有苗头，再看一次扫描确认。",
+  "Nobody has built for this term, so there is nothing to measure.": "还没人为这个词做插件，无从衡量。",
+  "An extension with 10,000+ users already owns this term.": "已有超过 10,000 用户的插件占住了这个词。",
+  "Many near-identical listings with almost no users.": "一批几乎相同、几乎没有用户的上架。",
+  "Ten or more extensions already share this term.": "已有十个以上的插件在用这个词。",
+  "The early window has closed: later copies usually stay small.": "早期窗口已关：后来的跟风者通常做不大。",
+  "Too little is happening here to act on.": "动静太小，不值得动手。",
+  "Too few past launches this late to give odds yet.": "这么晚才上线的先例太少，还给不出胜率。",
+  "must-haves": "项必备条件", "Better still": "加分项", "met": "满足", "not met": "不满足", "not measured": "未测",
+  "New": "新出现", "People install": "有人安装", "Nobody owns it": "无人占位", "Real, not crowded": "真实且不拥挤",
+  "Followers grow too": "跟进者也在涨", "Leader is weak": "领头者较弱",
+  "near-identical listings without users": "几乎相同、没有用户的上架", "ten or more already share it": "已有十个以上在用",
+  "no spam, under 10 rivals": "无刷量，对手少于 10 个", "no follower yet": "还没有跟进者", "not read": "未读取", "nothing shows": "看不出弱点",
+  "no website": "没有网站", "low rating, stale, or little proof": "评分低、停更或缺少口碑",
+
+  // ---- home
+  "What to build today": "今天做什么",
+  "<p><b>Build now</b>, <b>Watch</b> or <b>Skip</b> is the scan’s call for a term, made from three signs: <b>Demand</b> (is the leading extension gaining users), <b>Room</b> (how small or weak the biggest one still is) and <b>Timing</b> (days left before a new launch counts as late).</p><p>The odds line counts what became of earlier launches that were as late as yours would be. Every call is kept and read again 7, 30 and 90 days later on the track record.</p><p>All of it is read off public store pages. User counts are rounded by the store, and reviews are not read.</p>":
+    "<p><b>现在做</b>、<b>观察</b>、<b>跳过</b>是扫描对一个关键词的判定，依据三个信号：<b>需求</b>（领头插件的用户是否在涨）、<b>空间</b>（最大的那个还有多小、多弱）、<b>时机</b>（距离“上线算晚”还剩几天）。</p><p>胜率那一行统计的是：过去和你一样晚上线的插件后来怎样了。每个判定都会留档，并在 7、30、90 天后回看，结果记在战绩页。</p><p>全部数据读自商店的公开页面。用户数是商店取整后的数字，评论没有读。</p>",
+  "I know": "我熟悉", "Time": "时间", "Rivals": "对手", "Any": "不限", "A weekend": "一个周末", "A week": "一周", "Reset": "重置",
+  "Pick for me": "按我的情况挑",
+  "How long you need to build: picks with at least that many days left come first": "你做出来要多久：剩余天数够的排在前面",
+  "The most extensions you are willing to be up against": "你最多愿意面对几个对手",
+  "Copy prompt": "复制提示词", "Brief": "简报", "for you": "适合你", "Copied": "已复制", "No brief yet": "还没有简报",
+  "Copy blocked: open the brief": "复制被拦：请打开简报",
+  "The browser gave no clipboard access. The brief page has the prompt in full.": "浏览器没有给剪贴板权限。简报页里有完整的提示词。",
+  "Scored in public": "公开计分", "at 1,000+ users a week later": "一周后达到 1,000+ 用户", "Track record →": "战绩 →",
+  "Check your own idea, e.g. youtube transcript export": "查你自己的想法，例如 youtube transcript export", "A term to check": "要查的关键词",
+  "Check": "查询", "Nothing worth building today.": "今天没有值得做的。", "The closest calls:": "最接近的几个：",
+  "<b>Nothing new and open today.</b> Check an idea of your own below.": "<b>今天没有新的空位。</b>可以在下面查你自己的想法。",
+
+  // ---- term brief, check, wins
+  "Term": "关键词", "Reading the store…": "正在读取商店…", "store search": "商店搜索", "trend": "走势", "brief": "简报",
+  "No term given.": "没有给出关键词。", "Check a term": "查一个关键词", "Check a term.": "查一个关键词。",
+  "Starter kit (.zip)": "起步包 (.zip)",
+  "A folder Chrome can load as it is: manifest, empty popup, the prompt and a listing draft": "Chrome 可以直接加载的文件夹：manifest、空弹窗、提示词和上架文案草稿",
+  "Start checklist": "开工清单",
+  "<p>The first four must all hold for the scan to call a term <b>Build now</b>: the term is new, people are installing, nobody owns it yet, and the entrants are real. They come from waves watched in the store in late 2026 and will be tuned against the track record.</p><p>The last two make a good moment better: followers that grow show there is room for more than one, and a weak leader can be overtaken.</p>":
+    "<p>前四项必须全部成立，扫描才会判定<b>现在做</b>：词是新的、有人在安装、还没被占住、入场的插件是真的。这些条件来自 2026 年底在商店里观察到的几波行情，之后会对照战绩调整。</p><p>后两项是锦上添花：跟进者也在涨，说明容得下不止一个；领头者弱，说明追得上。</p>",
+  "How to build it": "怎么做", "Must have": "必须有", "Beat the leader on": "从这里超过领头者", "Careful": "注意",
+  "Words rivals put next to the term in their names: the features people expect to find": "对手在名字里和这个词放在一起的词：用户期待的功能",
+  "Weak points of the biggest extension, read off its store page. Reviews are not read.": "最大那个插件的弱点，读自它的商店页面。评论没有读。",
+  "What can get an extension for this term rejected, broken or stuck": "做这个词可能被拒、失效或卡住的原因",
+  "No pattern yet.": "还看不出规律。", "Nothing obvious.": "没有明显的。", "Nothing flagged.": "没有需要注意的。",
+  "No extension has this term in its name yet.": "还没有插件的名字里带这个词。",
+  "The leader has no website: the store listing is its only presence.": "领头者没有网站：商店页面是它唯一的门面。",
+  "Who is there": "都有谁", "extension": "插件", "users": "用户", "days since launch": "上线天数", "rating (count)": "评分（数量）", "days since update": "距上次更新天数",
+  "Nobody yet.": "还没有人。", "Prototype prompt": "原型提示词", "publisher": "发布者",
+  "Downloaded: unzip, Load unpacked, run PROMPT.md": "已下载：解压、加载已解压的扩展、运行 PROMPT.md",
+  "Copy blocked: prompt shown below": "复制被拦：提示词已在下方展开",
+  "Reading the store… this can take up to a minute the first time a term is checked.": "正在读取商店…第一次查一个词最多要一分钟。",
+  "term": "关键词", "term first seen": "关键词首次出现", "launched": "上线", "days after the term": "晚于关键词的天数", "change": "变化",
+  "Nothing here yet.": "这里还没有内容。",
+  "Built an extension from a term on this site? Add its id and the term to <code>BUILT</code> in <code>src/config.ts</code>; it shows up after the next scan.":
+    "照这里的某个词做了插件？把它的 id 和关键词加到 <code>src/config.ts</code> 的 <code>BUILT</code> 里，下次扫描后就会出现。",
+
+  // ---- openings, alerts and data
+  "Openings": "空位", "signal": "信号", "what happened": "发生了什么", "Delisted": "已下架", "Stale leader": "领头者停更", "Low-rated leader": "领头者评分低",
+  "no checked term": "没有检查过的关键词", "left the store since the last snapshot": "上次快照之后下架了",
+  "The biggest extension of a term left the store, has had no update for a year, or is rated under 3.5. Only extensions the scan has read can show up here.":
+    "某个词最大的插件下架了、一年没更新，或评分低于 3.5。只有扫描读过的插件才会出现在这里。",
+  "Alerts": "提醒", "Latest alerts": "最新提醒", "Downloads": "下载", "For AI assistants (MCP)": "给 AI 助手用（MCP）",
+  "An alert is a term that became GO or WATCH, or a new opening (a leader delisted or gone stale), compared with the day before.": "提醒是指：和前一天相比，某个词变成了 GO 或 WATCH，或出现了新的空位（领头者下架或停更）。",
+  "Feed": "订阅源", "(Atom, last 30 days). Give your reader the password as HTTP Basic, any user name.": "（Atom，最近 30 天）。在阅读器里用 HTTP Basic 填密码，用户名随意。",
+  "Slack and e-mail": "Slack 和邮件", ": sent once a day after the scan when the repository has the secrets": "：仓库里配置了以下密钥时，每天扫描后发送一次：",
+  ", or": "，或", "with": "加上", "and": "和",
+  "day": "日期", "kind": "类型", "why": "原因", "files": "文件", "Nothing yet.": "还没有。",
+  ": every checked term on every day (entrants, their users, leader users, verdict, score).": "：每天每个检查过的关键词（插件数、它们的用户、领头者用户、判定、分数）。",
+  "An MCP server at": "MCP 服务地址",
+  "(HTTP) lets an assistant list days, read a day's terms and openings, read a term's history and alerts, and run the instant check. Send the password as": "（HTTP）可以让助手列出日期、读某天的关键词和空位、读某个词的历史和提醒、做即时查询。密码这样发送：",
+
+  // ---- publishers, week, record
+  "Only extensions the scan has read are counted, so a publisher's older ones are usually missing. Publishers with two or more extensions in the catalog. Bulk launches: five or more launches in 30 days with almost no users, usually generated listings.":
+    "只统计扫描读过的插件，所以发布者较早的插件通常不在内。这里列出目录里有两个以上插件的发布者。批量上架：30 天内上线五个以上、几乎没有用户，通常是批量生成的。",
+  "Show all": "显示全部", "Only bulk launchers": "只看批量上架的", "launched in 30 days": "30 天内上线", "in catalog": "目录中", "most users": "最多用户", "newest": "最新",
+  "None yet: publishers are recorded from the first scan after this page was added.": "还没有：发布者从这个页面上线后的第一次扫描开始记录。",
+  "Bulk launches": "批量上架", "Publisher": "发布者", "All publishers": "全部发布者",
+  "Fewer than two of this publisher's extensions are in the catalog.": "目录里这个发布者的插件不到两个。",
+  "new extensions": "新插件", "left the store": "下架", "terms became GO or WATCH": "个词变成 GO 或 WATCH", "openings": "空位",
+  "New terms": "新关键词", "verdict": "判定", "score": "分数", "No term became GO or WATCH this week.": "本周没有词变成 GO 或 WATCH。",
+  "Heating up": "正在升温", "leader users, start": "领头者用户（周初）", "now": "现在", "gain": "增长", "days checked": "检查天数",
+  "No leader gained users this week.": "本周没有领头者涨用户。", "No opening this week.": "本周没有空位。",
+  "A term is listed from the first day the scan called it GO or WATCH and is read again 7, 30 and 90 days later, whether it grew or not. The count is the users of its biggest new extension.":
+    "一个词从扫描第一次判定为 GO 或 WATCH 那天起列入，并在 7、30、90 天后回看，不管它涨没涨。数字是它最大的新插件的用户数。",
+  "What launching late costs": "晚上线的代价", "launched after the first entrant": "晚于首个插件", "extensions": "插件", "median users": "用户中位数",
+  "median users per day": "每天用户中位数", "reached 1,000": "达到 1,000", "No term has been flagged yet.": "还没有词被标记。",
+  "terms flagged": "个词被标记", "first flag": "首次标记", "grew past 1,000 users since": "个之后涨过 1,000 用户", "now taken (10,000+)": "个现已被占（10,000+）",
+  "After 7, 30 and 90 days": "7、30、90 天后", "flagged as": "标记为", "after": "之后", "read again": "已回看", "leader at 1,000+": "领头者 1,000+",
+  "leader at 10,000+": "领头者 10,000+", "median leader users": "领头者用户中位数", "Every flagged term": "所有被标记的词",
+  "flagged": "标记日", "as": "判定", "leader users then": "当时领头者用户", "after 7 days": "7 天后", "latest": "最新",
+
+  // ---- explore
+  "Terms": "关键词",
+  "Every term of one scan. <b>Score</b> (0–100) is higher when a term is newer and its leader grows faster. Hover a status to see its rule. A box drawn on the map also filters the other views. <b>More like this</b> compares terms as they are today.":
+    "一次扫描里的全部关键词。<b>分数</b>（0–100）在词越新、领头者涨得越快时越高。鼠标停在状态上可以看它的规则。在机会图上拖出的方框也会筛选其他视图。<b>找相似</b>按今天的样子比较各个词。",
+  "Scan": "扫描", "View": "视图", "Status": "状态", "Score": "分数", "Theme": "主题", "Search terms": "搜索关键词", "Map selection": "图上选区",
+  "Table": "表格", "Opportunity map": "机会图", "Lanes": "泳道", "Theme map": "主题图", "More like this": "找相似",
+  "Every term that passes the filters, best score first. Click a column to sort.": "通过筛选的全部关键词，分数高的在前。点列名排序。",
+  "Up = the leader gains more users a day. Right = appeared more recently. Drag a box to select.": "越往上，领头者每天涨得越多；越往右，出现得越晚。拖一个方框来选。",
+  "One lane per status. Terms move to the right as a niche fills up.": "每个状态一条泳道。一个细分市场越满，词越往右移。",
+  "Terms grouped by the product they are about. Bigger = leader growing faster, darker = higher score.": "按所属产品分组的关键词。越大领头者涨得越快，越深分数越高。",
+  "Pick a term and rank the others by how much they resemble it today.": "选一个词，把其他词按今天和它的相似程度排序。",
+  "Heating": "升温", "Crowded": "拥挤", "Taken": "已被占", "Suspected spam": "疑似刷量", "Dormant": "沉寂", "Other": "其他",
+  "First entrant at most 7 days ago": "首个插件出现不超过 7 天", "Leader gaining 10+ users a day, nobody at 10k yet": "领头者每天涨 10+ 用户，还没人到 1 万",
+  "10 or more entrants share the term": "10 个以上的插件在用这个词", "An extension with 10,000+ users already has this term": "已有超过 10,000 用户的插件用了这个词",
+  "Many entrants with almost no users": "很多插件，几乎都没有用户", "No entrants, or nobody is growing": "没有插件，或没人在涨",
+  "status": "状态", "first entrant": "首个插件", "entrants": "插件数", "leader users": "领头者用户", "per day": "每天",
+  "No term passes these filters.": "没有词通过这些筛选。", "First checked today": "今天首次检查", "Changed since the previous scan": "和上次扫描相比有变化",
+  "Terms by age of the first entrant and leader growth per day. The same terms are listed beside the chart.": "按首个插件出现时间和领头者每日增长排布的关键词。图旁列出了同样的词。",
+  "older": "更早", "first entrant today →": "今天出现首个插件 →", "Sweet spot": "甜区", "Clear selection": "清除选区", "Drag to select": "拖动来选",
+  "In your selection": "选区内", "All matching terms": "全部符合的词", "no entrants": "没有插件", "Nothing here.": "这里没有。",
+  "Switch at least one status on.": "至少打开一个状态。", "size = growth": "大小 = 增长", "No term with entrants in this scan.": "这次扫描里没有带插件的词。",
+  "Like": "类似", "match": "相似度", "No other term passes these filters.": "没有其他词通过这些筛选。",
+  "Open the map and drag a box to select terms": "打开机会图，拖一个方框来选词",
+  "No new extension uses this term in its name yet.": "还没有新插件的名字里带这个词。",
+  "Nothing to measure: either nobody has moved, or there is no demand.": "无从衡量：要么还没人动手，要么没有需求。",
+  "Taken: an extension with 10,000+ users already owns this term.": "已被占：已有超过 10,000 用户的插件占住了这个词。",
+  "Looks like spam: many near-identical extensions with almost no users.": "像是刷量：很多几乎相同、几乎没有用户的插件。",
+  "Crowded: ten or more extensions already share this term.": "拥挤：已有十个以上的插件在用这个词。",
+  "Past the early window: later copies of a term usually stay small.": "已过早期窗口：后来的跟风者通常做不大。",
+
+  // ---- scan log, one day, trends
+  "days scanned": "天已扫描", "GO terms, all days": "个 GO 词（全部日期）", "WATCH terms, all days": "个 WATCH 词（全部日期）",
+  "Open a day": "打开某天", "or list days from": "或列出从", "to": "到", "New extensions per day": "每天新插件", "Every day": "每一天",
+  "new": "新增", "delisted": "下架", "terms checked": "检查的词", "top term": "最高分的词", "No runs yet.": "还没有扫描。",
+  "Explore terms": "探索关键词", "new extensions since the last snapshot": "上次快照以来的新插件", "GO: build now": "GO：现在做", "WATCH: look by hand": "WATCH：人工看一眼",
+  "GO and WATCH terms": "GO 和 WATCH 的词", "leader": "领头者", "other entrants": "其他插件", "No entrants.": "没有插件。", "Entrants table": "插件表",
+  "days": "天数", "Nothing passed on this day.": "这天没有词通过。", "New extensions by category": "新插件按类别", "category": "类别",
+  "No new extensions with details on this day.": "这天没有带详情的新插件。", "Verdicts": "判定", "new ids": "新 id", "leader (users, days)": "领头者（用户，天数）",
+  "Entrants by age and users": "插件的上线时间和用户数",
+  "Compare": "对比", "Measure": "指标", "Users of new entrants (total)": "新插件的用户（合计）", "New entrants": "新插件数", "Leader users": "领头者用户",
+  "All terms": "全部关键词", "Filter terms": "筛选关键词", "any": "不限", "rising": "上升", "flat": "持平", "taken": "已被占", "not seen today": "今天没出现",
+  "Verdict today": "今天的判定", "compare": "对比", "users trend": "用户走势", "3-check change": "近 3 次变化", "first seen": "首次出现",
+  "Tick up to 3 terms below.": "在下面最多勾选 3 个词。",
+};
+
+const D = (s: string) => s.replace(/ ?days?/, " 天");
+type Rule = [RegExp, (m: RegExpMatchArray) => string];
+/** Tried in order after PHRASES. Each one covers a line with a number, a date or a name in it. */
+const RULES: Rule[] = [
+  [/^(.+) · Nichedawn$/, (m) => `${zh(m[1]) ?? m[1]} · Nichedawn`],
+  [/^Nichedawn: what to build today$/, () => "Nichedawn：今天做什么"],
+  [/^Scan of (\S+)$/, (m) => `${m[1]} 的扫描`],
+  [/^Could not load the data: (.*)$/s, (m) => `数据加载失败：${m[1]}`],
+  [/^([\d,.k]+) new extensions, (\d+) to build, (\d+) to watch$/, (m) => `${m[1]} 个新插件，${m[2]} 个现在做，${m[3]} 个观察`],
+  [/^(\d+)–(\d+) of (\d+)$/, (m) => `${m[1]}–${m[2]} / 共 ${m[3]}`],
+  [/^([\d,.k]+) of ([\d,.k]+)$/, (m) => `${m[1]} / ${m[2]}`],
+  [/^launches (.+) after the first reached 1,000 users$/, (m) => `在首个插件之后 ${D(m[1])}上线的插件达到了 1,000 用户`],
+  [/^\+([\d,]+) users a day$/, (m) => `每天 +${m[1]} 用户`],
+  [/^([\d,]+) with ([\d,]+)\+ users$/, (m) => `${m[1]} 个超过 ${m[2]} 用户`],
+  [/^biggest has ([\d,]+) users$/, (m) => `最大的有 ${m[1]} 用户`],
+  [/^([\d,]+) days? left$/, (m) => `还剩 ${m[1]} 天`],
+  [/^People are installing, the biggest one is still small, and ([\d,]+) days? are left\.$/, (m) => `有人在安装，最大的那个还很小，还剩 ${m[1]} 天。`],
+  [/^\+([\d,]+) a day, ([\d,]+) users in all$/, (m) => `每天 +${m[1]}，合计 ${m[2]} 用户`],
+  [/^\+([\d,]+) a day, leader at ([\d,]+)$/, (m) => `每天 +${m[1]}，领头者 ${m[2]}`],
+  [/^first launch ([\d,]+) days? ago$/, (m) => `首个插件 ${m[1]} 天前上线`],
+  [/^at most (\d+) days$/, (m) => `不超过 ${m[1]} 天`],
+  [/^(\d+)\+ a day, or (\d+)\+ users in all$/, (m) => `每天 ${m[1]}+，或合计 ${m[2]}+ 用户`],
+  [/^none at ([\d,]+) users$/, (m) => `没有到 ${m[1]} 用户的`],
+  [/^no extension at ([\d,]+)\+$/, (m) => `没有 ${m[1]}+ 的插件`],
+  [/^([\d,]+) new, no spam pattern$/, (m) => `${m[1]} 个新插件，无刷量迹象`],
+  [/^best follower \+([\d,]+) a day$/, (m) => `最快的跟进者每天 +${m[1]}`],
+  [/^(\d+)\+ a day$/, (m) => `每天 ${m[1]}+`],
+  [/^rated ([\d.]+)$/, (m) => `评分 ${m[1]}`],
+  [/^no update for ([\d,.k]+) days$/, (m) => `${m[1]} 天没更新`],
+  [/^only (\d+) ratings?$/, (m) => `只有 ${m[1]} 个评分`],
+  [/^rated ([\d.]+) from ([\d,.k]+) ratings$/, (m) => `评分 ${m[1]}（${m[2]} 个评分）`],
+  [/^(.*) \(needs (.*)\)$/, (m) => `${zh(m[1]) ?? m[1]}（需要${zh(m[2]) ?? m[2]}）`],
+  [/^scan (\d\d-\d\d)$/, (m) => `${m[1]} 的扫描`],
+  [/^calls? since (\S+)$/, (m) => `个判定，自 ${m[1]} 起`],
+  [/^first results (\S+)$/, (m) => `首批结果 ${m[1]}`],
+  [/^All (?:([\d,]+) )?terms$/, (m) => (m[1] ? `全部 ${m[1]} 个词` : "全部关键词")],
+  [/^(\d+) of (\d+) match$/, (m) => `${m[1]} / ${m[2]} 个符合`],
+  [/^From the scan of (<a [^>]*>[^<]*<\/a>)\.$/, (m) => `来自 ${m[1]} 的扫描。`],
+  [/^The daily scan has not written a brief for this term; this one was read from the store now(?: and counts ([\d,.k]+) of ([\d,.k]+) matching extensions)?\.$/,
+    (m) => `每日扫描还没给这个词写简报；这份是刚从商店读的${m[1] ? `，统计了 ${m[2]} 个匹配插件中的 ${m[1]} 个` : ""}。`],
+  [/^First launch ([\d,.k]+) day\(s\) ago · ([\d,.k]+) in the last 120 days(.*)$/, (m) => `首个插件 ${m[1]} 天前上线 · 最近 120 天内 ${m[2]} 个${m[3].replace(" · about ", " · 关于 ")}`],
+  [/^No new extension uses this term yet(.*)$/, (m) => `还没有新插件用这个词${m[1].replace(" · about ", " · 关于 ")}`],
+  [/^(.+) has had no update for ([\d,.k]+) days\.$/, (m) => `${m[1] === "The leader" ? "领头者" : m[1]} 已经 ${m[2]} 天没更新。`],
+  [/^Depends on (.+): a change there can break it\.$/, (m) => `依赖 ${m[1]}：那边一改就可能失效。`],
+  [/^The biggest one has only ([\d,.k]+) users\.$/, (m) => `最大的那个只有 ${m[1]} 用户。`],
+  [/^The leader is rated ([\d.]+) from ([\d,.k]+) ratings\.$/, (m) => `领头者评分 ${m[1]}（${m[2]} 个评分）。`],
+  [/^The leader has (\d+) ratings: little proof that people like it\.$/, (m) => `领头者只有 ${m[1]} 个评分：缺少用户喜欢它的证据。`],
+  [/^All (\d+) new entrants come from one publisher\.$/, (m) => `${m[1]} 个新插件全部来自同一个发布者。`],
+  [/^Off-limits category \((.+)\): the store or the site it touches may not allow it\.$/, (m) => `禁区类别（${m[1]}）：商店或它涉及的网站可能不允许。`],
+  [/^([\d,.k]+) extension\(s\) have the term in their name; the biggest (\d+) are shown\.$/, (m) => `${m[1]} 个插件的名字里带这个词；这里显示最大的 ${m[2]} 个。`],
+  [/^([+-]?[\d,.k]+) in (\d+) days$/, (m) => `${m[2]} 天内 ${m[1]}`],
+  [/^The check failed: (.*)$/s, (m) => `查询失败：${m[1]}`],
+  [/^A first look only: ([\d,.k]+) of ([\d,.k]+) matching extensions were counted(?: \((\d+) pages could not be read\))?\. A broad term needs more words\.$/,
+    (m) => `只是初步结果：${m[2]} 个匹配插件中统计了 ${m[1]} 个${m[3] ? `（${m[3]} 个页面没读到）` : ""}。这个词太宽，需要再加几个词。`],
+  [/^Name list of (\S+); ([\d,.k]+) store page\(s\) read now\.$/, (m) => `名称列表日期 ${m[1]}；刚读了 ${m[2]} 个商店页面。`],
+  [/^([\d,.k]+) publishers, ([\d,.k]+) launching in bulk$/, (m) => `${m[1]} 个发布者，其中 ${m[2]} 个批量上架`],
+  [/^([\d,.k]+) extension\(s\) in the catalog, (\d+) launched in the last 30 days\. Only extensions the scan has read are counted, so a publisher's older ones are usually missing\.$/,
+    (m) => `目录中 ${m[1]} 个插件，${m[2]} 个在最近 30 天内上线。只统计扫描读过的插件，所以较早的通常不在内。`],
+  [/^(\S+) to (\S+), from (\d+) scan\(s\)\.$/, (m) => `${m[1]} 至 ${m[2]}，共 ${m[3]} 次扫描。`],
+  [/^(\d+)\+ days$/, (m) => `${m[1]} 天以上`],
+  [/^day (\d+)$/, (m) => `第 ${m[1]} 天`],
+  [/^day (\d+) to (\d+)$/, (m) => `第 ${m[1]} 到 ${m[2]} 天`],
+  [/^(\d+) days$/, (m) => `${m[1]} 天`],
+  [/^From ([\d,.k]+) wave\(s\) in the scan of (\S+): terms with two or more new extensions and no 10,000\+ one\. Extensions younger than a week are left out\.$/,
+    (m) => `来自 ${m[2]} 扫描中的 ${m[1]} 波行情：有两个以上新插件、且没有 10,000+ 插件的词。上线不到一周的插件不计。`],
+  [/^The first flags are from (\S+); the 7-day readings start a week after that\.$/, (m) => `最早的标记是 ${m[1]}；7 天回看从那之后一周开始。`],
+  [/^Was (.+) yesterday$/, (m) => `昨天是${zh(m[1]) ?? m[1]}`],
+  [/^(\d+) d$/, (m) => `${m[1]} 天`],
+  [/^(.+?) · score (\d+) · (\d+) d · \+([\d,.k]+)\/day · (\d+) entrant\(s\)$/, (m) => `${zh(m[1]) ?? m[1]} · 分数 ${m[2]} · ${m[3]} 天 · 每天 +${m[4]} · ${m[5]} 个插件`],
+  [/^(.+?) · score (\d+) · \+([\d,.k]+)\/day$/, (m) => `${zh(m[1]) ?? m[1]} · 分数 ${m[2]} · 每天 +${m[3]}`],
+  [/^(\d+) d · (\d+) entrant\(s\) · \+([\d,.k]+)\/day(?: · score (\d+))?$/, (m) => `${m[1]} 天 · ${m[2]} 个插件 · 每天 +${m[3]}${m[4] ? ` · 分数 ${m[4]}` : ""}`],
+  [/^(\d+) d · \+([\d,.k]+)\/day$/, (m) => `${m[1]} 天 · 每天 +${m[2]}`],
+  [/^first entrant ([\d.]+)–([\d.]+) days ago, (.+)$/, (m) => `首个插件 ${m[1]}–${m[2]} 天前出现，${zh(m[3]) ?? m[3]}`],
+  [/^first entrant at most ([\d.]+) days ago, (.+)$/, (m) => `首个插件出现不超过 ${m[1]} 天，${zh(m[2]) ?? m[2]}`],
+  [/^leader gaining ([\d.]+)–([\d.]+) users a day$/, (m) => `领头者每天涨 ${m[1]}–${m[2]} 用户`],
+  [/^leader gaining at least ([\d.]+) users a day$/, (m) => `领头者每天至少涨 ${m[1]} 用户`],
+  [/^Clear: (.+)$/, (m) => `清除：${zh(m[1]) ?? m[1]}`],
+  [/^and (\d+) more in the table view\.$/, (m) => `表格视图里还有 ${m[1]} 个。`],
+  [/^Show all (\d+)$/, (m) => `显示全部 ${m[1]} 个`],
+  [/^\+(\d+) more$/, (m) => `还有 ${m[1]} 个`],
+  [/^(\d+) of (\d+) terms$/, (m) => `${m[1]} / ${m[2]} 个词`],
+  [/^First appeared (\d+) days? ago\. ([\d,]+) extensions? so far; the biggest has ([\d,]+) users?(?: and gains about ([\d,]+) a day)?\.$/,
+    (m) => `${m[1]} 天前首次出现。目前 ${m[2]} 个插件；最大的有 ${m[3]} 用户${m[4] ? `，每天约涨 ${m[4]}` : ""}。`],
+  [/^About (\d+) days? left to be early\.$/, (m) => `大约还剩 ${m[1]} 天算早。`],
+  [/^new extensions on (\S+)$/, (m) => `${m[1]} 的新插件`],
+  [/^([\d,.k]+) new$/, (m) => `新增 ${m[1]}`],
+  [/^([\d,.k]+) users, (\d+)d old$/, (m) => `${m[1]} 用户，上线 ${m[2]} 天`],
+  [/^score ([\d.]+) ·$/, (m) => `分数 ${m[1]} ·`],
+  [/^compare (.+)$/, (m) => `对比 ${m[1]}`],
+  // ---- the scan's own reasons (the "why" of a verdict): parts joined with "; "
+  [/^off-limits category: (.+)$/, (m) => `禁区类别：${m[1]}`],
+  [/^taken: (\d+) relevant extension\(s\) with (\d+)\+ users$/, (m) => `已被占：${m[1]} 个相关插件超过 ${m[2]} 用户`],
+  [/^no new relevant entrants: no sign of a wave$/, () => "没有相关的新插件：看不出起势"],
+  [/^spam pattern: (\d+) entrants, median users ([\d.]+)$/, (m) => `刷量迹象：${m[1]} 个插件，用户中位数 ${m[2]}`],
+  [/^crowded: (\d+) entrants, leader (\d+)$/, (m) => `拥挤：${m[1]} 个插件，领头者 ${m[2]}`],
+  [/^no demand: new entrants total (\d+) users after (\d+) days$/, (m) => `没有需求：${m[2]} 天后新插件合计 ${m[1]} 用户`],
+  [/^noise: one publisher, 0 users$/, () => "噪音：只有一个发布者，0 用户"],
+  [/^late: first entrant (\d+) days ago(?: and the leader already has (\d+))?$/, (m) => `太晚：首个插件 ${m[1]} 天前出现${m[2] ? `，领头者已有 ${m[2]} 用户` : ""}`],
+  [/^followers stuck \(([\d.]+)\/day\)$/, (m) => `跟进者不涨（每天 ${m[1]}）`],
+  [/^first entrant (\d+) days ago$/, (m) => `首个插件 ${m[1]} 天前出现`],
+  [/^leader (\d+) users, (-?\d+)\/day$/, (m) => `领头者 ${m[1]} 用户，每天 ${m[2]}`],
+  [/^followers grow too \((\d+)\/day\)$/, (m) => `跟进者也在涨（每天 ${m[1]}）`],
+  [/^weak signal$/, () => "信号弱"],
+  [/^needs a device to test: (.+)$/, (m) => `需要设备才能测试：${m[1]}`],
+  [/^Compared with the snapshot of (\S+); details read for ([\d,.k]+) new extensions\. Charts: each dot is an extension with the term in its name, launched in the last 120 days \(log scale\)\. The verdict table lists GO and WATCH, then the best 30 SKIPs\.$/,
+    (m) => `与 ${m[1]} 的快照对比；读了 ${m[2]} 个新插件的详情。图里每个点是一个名字带这个词、最近 120 天内上线的插件（对数刻度）。判定表先列 GO 和 WATCH，再列分数最高的 30 个 SKIP。`],
+  [/^Every checked term, day by day over the last (\d+) day\(s\)\. Numbers count extensions launched in the last 120 days with the term in their name\. <b>new<\/b>: first seen in the last 2 days\. <b>rising<\/b>: total users grew 20%\+ \(and 20\+\) over the last 3 checks\. <b>taken<\/b>: an extension with 10,000\+ users has the term\.$/,
+    (m) => `每个检查过的词在最近 ${m[1]} 天里逐日的数据。数字统计的是名字带这个词、最近 120 天内上线的插件。<b>新增</b>：最近 2 天首次出现。<b>上升</b>：最近 3 次检查里合计用户涨了 20% 以上（且 20 个以上）。<b>已被占</b>：已有超过 10,000 用户的插件用了这个词。`],
+];
+
+/** Sentences of a longer line, each of which may be known on its own. */
+const SENTENCE = /(?<=[.!?]) (?=[A-Z])/;
+
+/** The Chinese for a piece of English text or inner HTML, or null when it is not known. */
+export function zh(text: string): string | null {
+  const key = text.replace(/\s+/g, " ").trim();
+  if (!key || !/[A-Za-z]/.test(key)) return null;
+  const hit = PHRASES[key];
+  if (hit !== undefined) return hit;
+  for (const [re, to] of RULES) { const m = key.match(re); if (m) return to(m); }
+  // a verdict's reasons: each part on its own, an unknown part left as it is
+  if (key.includes("; ") && !key.includes("<")) {
+    const bits = key.split("; "), out = bits.map((p) => zh(p));
+    if (out.some((p) => p !== null)) return out.map((p, i) => p ?? bits[i]).join("；");
+  }
+  const parts = key.split(SENTENCE);
+  if (parts.length > 1 && !key.includes("<")) {
+    const out = parts.map((p) => zh(p));
+    if (out.every((p) => p !== null)) return out.join("");
+  }
+  return null;
+}

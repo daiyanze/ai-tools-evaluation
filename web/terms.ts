@@ -69,7 +69,7 @@ export async function termsPage(c: Ctx) {
 <div class="frow"><span class="lab">Status</span><span class="fgroup">${STATUSES.map((s) => `<button type="button" class="pill st ${cls(s)}" data-status="${s}" title="${LANE_RULE[s]}"><i></i>${s}<b></b></button>`).join("")}</span>
 <input type="search" id="tq" class="right" placeholder="Search terms" aria-label="Search terms"></div>
 <div class="frow"><span class="lab">Score</span><span class="fgroup">${[0, 20, 40, 60].map((m) => `<button type="button" class="pill" data-min="${m}">${m ? "≥ " + m : "Any"}</button>`).join("")}</span>
-<span class="lab" id="tthl">Theme</span><select id="ttheme" aria-labelledby="tthl"><option value="">Any</option>${themeNames.map((n) => `<option>${esc(n)}</option>`).join("")}</select>
+<span class="lab" id="tthl">Theme</span><select id="ttheme" aria-labelledby="tthl"><option value="">Any</option>${themeNames.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("")}</select>
 <button type="button" class="pill" id="xbrush">Map selection<span class="x" aria-hidden="true">×</span></button>
 <span class="right"><span class="meta mono" id="tcount" aria-live="polite"></span><button type="button" id="treset">Reset</button></span></div></div>
 <div id="tview"></div>`;
@@ -180,7 +180,7 @@ ${cards.length > 8 ? `<button type="button" class="linkbtn" data-only="${s}">Sho
       const w = Math.min(6, Math.max(2, ts.length));
       return `<section style="flex:${w} 1 ${w * 90}px"><button type="button" class="thead2" data-theme="${esc(name)}"><span>${esc(name)}</span><span class="mono meta">${ts.length}</span></button><div class="tiles2">
 ${[...ts].sort((a, b) => b.pace - a.pace || b.score - a.score).slice(0, 14).map((t) => { const g = 1 + Math.round(Math.log10(t.pace + 1) * 2);
-        return `<a class="tile2 sh${shade(t.score)}" style="flex:${g} 1 ${70 + g * 16}px" href="/trends?t=${encodeURIComponent(t.term)}" data-v="${esc(t.term)}" data-l="${t.status} · score ${t.score} · +${fmt(t.pace)}/day"><span>${esc(t.term)}</span><b class="mono">${t.score}</b></a>`; }).join("")}
+        return `<a class="tile2 sh${shade(t.score)}" style="flex:${g} 1 ${70 + g * 16}px" href="/trends?t=${encodeURIComponent(t.term)}" data-v="${esc(t.term)}" data-l="${t.status} · score ${t.score} · +${fmt(t.pace)}/day"><span translate="no">${esc(t.term)}</span><b class="mono">${t.score}</b></a>`; }).join("")}
 ${ts.length > 14 ? `<span class="meta small">+${ts.length - 14} more</span>` : ""}</div></section>`;
     }).join("") || "<p class='meta'>No term passes these filters.</p>"}</div>
 <div class="legend"><span class="lab">Score</span>${[0, 1, 2, 3, 4].map((i) => `<span><i class="sq sh${i}"></i>${i * 20}${i === 4 ? "+" : ""}</span>`).join("")}
@@ -195,7 +195,7 @@ ${ts.length > 14 ? `<span class="meta small">+${ts.length - 14} more</span>` : "
     if (!r) return void (body.innerHTML = "<div class='card'><p class='meta'>No term with entrants in this scan.</p></div>");
     ref = r.term;
     const list = mostSimilar(rows, r);
-    body.innerHTML = `<div class="fbar"><label for="tref">Like</label><select id="tref">${pool.slice(0, 200).map((t) => `<option${t.term === r.term ? " selected" : ""}>${esc(t.term)}</option>`).join("")}</select>
+    body.innerHTML = `<div class="fbar"><label for="tref">Like</label><select id="tref" translate="no">${pool.slice(0, 200).map((t) => `<option${t.term === r.term ? " selected" : ""}>${esc(t.term)}</option>`).join("")}</select>
 <span class="meta mono right">${r.age} d · ${r.entrants} entrant(s) · +${fmt(r.pace)}/day · score ${r.score}</span></div>
 <div class="card scroll"><table class="terms"><thead><tr><th>term</th><th>match</th><th class="n">first entrant</th><th class="n">entrants</th><th class="n">per day</th><th class="n">score</th></tr></thead><tbody>
 ${list.map((t) => `<tr><td><div class="tname">${termLink(t)}</div><div class="meta small">${chip(t.status)}</div></td><td><span class="meter wide dark"><i style="width:${t.match}%"></i></span><b class="mono">${t.match}%</b></td>

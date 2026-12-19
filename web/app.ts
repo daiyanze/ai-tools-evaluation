@@ -12,6 +12,7 @@ import { termPage, winsPage } from "./brief";
 import { checkPage, exportPage, gapsBlock } from "./extras";
 import { devPage, devsPage, recordPage, weekPage } from "./more";
 import { termsPage } from "./terms";
+import { bindLangButton, startI18n } from "./i18n";
 
 type Days = Record<string, DayMeta>;
 
@@ -455,5 +456,7 @@ load<Days>("/data/index/days.json").then((days) => {
   bindTips(box);
 }).catch(() => { /* the page itself reports a data error */ });
 
+bindLangButton(document.getElementById("lang")!);
+startI18n();
 addEventListener("popstate", route);
 route();
