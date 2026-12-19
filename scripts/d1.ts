@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS users_in (id TEXT PRIMARY KEY, users INTEGER);
 CREATE INDEX IF NOT EXISTS scores_term ON scores (term, day);
 CREATE INDEX IF NOT EXISTS judged_term ON judged (term, day);
 CREATE INDEX IF NOT EXISTS new_items_id ON new_items (id);
+CREATE INDEX IF NOT EXISTS new_items_day ON new_items (day);
 `;
 
 const lit = (v: unknown) =>
@@ -67,7 +68,8 @@ export async function daySql(dataDir: string, day: string) {
   };
   const m = d.meta;
   const sql = [SCHEMA];
-  for (const t of ["days", "judged", "scores", "report", "new_items", "entrants", "gaps", "users"]) sql.push(`DELETE FROM ${t} WHERE day = ${lit(day)};`);
+  // users is not emptied for the day: the backfill's readings carry the day they were read, and are not in this day's files
+  for (const t of ["days", "judged", "scores", "report", "new_items", "entrants", "gaps"]) sql.push(`DELETE FROM ${t} WHERE day = ${lit(day)};`);
   sql.push(...inserts("days", ["day", "new", "gone", "ids", "fresh", "checked", "go", "watch", "skip", "top", "prev", "sweep_errors", "check_errors", "cats"],
     [[day, m.new, m.gone, m.ids, m.fresh, m.checked, m.go, m.watch, m.skip, m.top, m.prev, m.sweepErrors, m.checkErrors, JSON.stringify(d.cats)]]));
   // judged.csv by its header: days judged before 2026-12-19 have no status, early or tags
@@ -117,13 +119,14 @@ export async function readUsers(dataDir: string, day: string): Promise<Map<strin
 /**
  * SQL that keeps the day's user counts, one row per extension only when the count differs from the last one kept
  * (most counts do not move from one day to the next, and a row per extension per day would fill the database in a year).
+ * Running a day again replaces the rows of the extensions it read and leaves the day's other rows alone.
  */
 export function usersSql(day: string, seen: Map<string, number>): string[] {
   const d = lit(day);
   return [
     "DELETE FROM users_in;",
     ...inserts("users_in", ["id", "users"], [...seen]),
-    `INSERT INTO users (id, day, users) SELECT i.id, ${d}, i.users FROM users_in i
+    `INSERT OR REPLACE INTO users (id, day, users) SELECT i.id, ${d}, i.users FROM users_in i
   WHERE i.users IS NOT (SELECT u.users FROM users u WHERE u.id = i.id AND u.day < ${d} ORDER BY u.day DESC LIMIT 1);`,
     "DELETE FROM users_in;",
   ];

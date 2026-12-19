@@ -5,12 +5,13 @@
  * "Authorization: Bearer <password>" for clients that cannot do Basic (MCP clients, scripts).
  *
  * Besides the files: /api/check?term= (the instant check, live.ts), /api/items?q= and /api/item?id=
- * (extensions by name or id, from D1: items.ts), /feed.xml (alerts, alerts.ts) and /mcp (mcp.ts).
+ * (extensions by name or id, from D1: items.ts), /api/board?kind= (new, gone and rising extensions, from D1: boards.ts), /feed.xml (alerts, alerts.ts) and /mcp (mcp.ts).
  */
 import { atom, type Alert } from "./alerts";
 import { prototypePrompt, type Brief } from "./brief";
 import { CHECK, SCAN, USER_AGENT } from "./config";
 import { parseItems } from "./cws";
+import { board } from "./boards";
 import { ItemError, itemPage, searchItems, type Db } from "./items";
 import { checkTerm, CheckError, cleanTerm, type CheckDeps, type CheckResult } from "./live";
 import { handleMcp, type Tool } from "./mcp";
@@ -44,6 +45,7 @@ async function items(req: Request, url: URL, env: Env, ctx?: ExecutionContext): 
   const db = env.DB;
   if (!db) return Response.json({ error: "The extension database is not connected." }, { status: 503 });
   try {
+    if (url.pathname === "/api/board") return await cached(req, ctx, () => board(db, url.searchParams.get("kind") ?? "", url.searchParams.get("days") ?? "", url.searchParams.get("sort") ?? ""));
     if (url.pathname === "/api/items") return await cached(req, ctx, async () => ({ items: await searchItems(db, url.searchParams.get("q") ?? "") }));
     return await cached(req, ctx, () => itemPage(db, url.searchParams.get("id") ?? ""));
   } catch (e) {
@@ -149,6 +151,9 @@ function tools(env: Env, origin: string, ctx?: ExecutionContext): Tool[] {
       { name: "find_extension", description: "Extensions by name: the biggest ones with every given word in their name (id, name, users, rating, category, launch and update dates). Also takes an extension id or a store address.",
         inputSchema: { type: "object", properties: { query: { type: "string", description: "Words of a name, an id, or a store address" } }, required: ["query"] },
         run: (a: Record<string, unknown>) => searchItems(env.DB!, str(a.query)) },
+      { name: "get_store_activity", description: "The whole store's movements: extensions that joined the store's list (kind new), ones missing from it (kind gone), each over 1, 7 or 30 scan days, biggest first; or extensions whose latest user count is above the one before (kind rising), by users gained or by growth rate.",
+        inputSchema: { type: "object", properties: { kind: { type: "string", enum: ["new", "gone", "rising"] }, days: { type: "number", description: "1, 7 or 30 (new and gone)" }, sort: { type: "string", enum: ["gain", "rate"], description: "rising only" } }, required: ["kind"] },
+        run: (a: Record<string, unknown>) => board(env.DB!, str(a.kind), a.days === undefined ? "" : String(a.days), str(a.sort)) },
       { name: "get_extension", description: "One extension by id: its listing facts, every user count the scan kept for it (a reading about weekly for extensions launched in the last 90 days, about monthly otherwise), the change over a week and a month, whether it left the store, and the publisher's other extensions.",
         inputSchema: { type: "object", properties: { id: { type: "string", description: "The 32-letter extension id" } }, required: ["id"] },
         async run(a: Record<string, unknown>) {
@@ -175,7 +180,7 @@ export default {
         throw e;
       }
     }
-    if (url.pathname === "/api/items" || url.pathname === "/api/item") return items(req, url, env, ctx);
+    if (url.pathname === "/api/items" || url.pathname === "/api/item" || url.pathname === "/api/board") return items(req, url, env, ctx);
     if (url.pathname === "/mcp") return handleMcp(req, tools(env, url.origin, ctx));
     if (url.pathname === "/feed.xml")
       return new Response(atom(await json<Alert[]>(env, url.origin, "/data/feed.json", []), url.origin), { headers: { "Content-Type": "application/atom+xml; charset=utf-8" } });

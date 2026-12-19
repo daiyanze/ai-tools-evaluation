@@ -49,12 +49,17 @@ const PHRASES: Record<string, string> = {
   "No extension the scan has read has these words in its name.": "扫描读过的插件里，没有名字带这些词的。",
   "Every extension the scan has read.": "扫描读过的全部插件。",
   "One launched in the last 90 days is read again about once a week, any other about once a month, so a number here can be that old.": "最近 90 天内上线的大约每周重读一次，其余大约每月一次，所以这里的数字可能有这么旧。",
-  "updated": "更新", "Left the store": "已下架", "Store page": "商店页面", "Similar names": "名字相近的", "Users": "用户数", "Readings": "读数",
+  "updated": "更新", "Store page": "商店页面", "Similar names": "名字相近的", "Users": "用户数", "Readings": "读数",
   "Same publisher": "同一发布者", "no ratings": "没有评分", "no user count shown": "商店没有显示用户数", "Search extensions": "搜索插件", "Users at each reading": "每次读到的用户数",
   "The store shows no user count for this extension yet.": "商店还没有显示这个插件的用户数。",
   "The scan has not read this extension.": "扫描还没有读过这个插件。", "Not an extension id.": "这不是插件 id。",
   "The extension database is not connected.": "插件数据库没有接上。", "That is too long to search for.": "搜索内容太长。",
   "Type at least two characters of a name, or paste an id or a store address.": "请至少输入名称里的两个字符，或粘贴 id 或商店地址。",
+
+  // ---- store activity
+  "Store activity": "全店动态", "New listings": "新上架", "Left the store": "已下架", "Rising": "上涨", "Latest scan": "最近一次扫描", "7 days": "7 天", "30 days": "30 天",
+  "Most users gained": "涨用户最多", "Fastest growth": "涨得最快", "listed": "列入名单", "missing since": "消失于", "gained": "新增", "growth": "涨幅", "a day": "每天", "between": "两次读数",
+  "No extension has two readings close enough to compare yet.": "还没有插件有两次间隔够近、可以比较的读数。",
 
   // ---- home
   "What to build today": "今天做什么",
@@ -181,6 +186,13 @@ const D = (s: string) => s.replace(/ ?days?/, " 天");
 type Rule = [RegExp, (m: RegExpMatchArray) => string];
 /** Tried in order after PHRASES. Each one covers a line with a number, a date or a name in it. */
 const RULES: Rule[] = [
+  [/^top ([\d,.k]+) of ([\d,.k]+)$/, (m) => `前 ${m[1]} 个，共 ${m[2]} 个`],
+  [/^([\d,.k]+) in all$/, (m) => `共 ${m[1]} 个`],
+  [/^Nothing from (\S+) to (\S+)\.$/, (m) => `${m[1]} 到 ${m[2]} 之间没有。`],
+  [/^([\d,.k]+) left the list from (\S+) to (\S+), none of which the scan had read\.$/, (m) => `${m[2]} 到 ${m[3]} 有 ${m[1]} 个从名单里消失，扫描都没读过它们。`],
+  [/^The window is ([\d, ]+) days\.$/, (m) => `时间范围只能是 ${m[1]} 天。`],
+  [/^The whole store, not only the checked terms\. <b>New listings<\/b>: .* for extensions read in the last (\d+) days\. .* Fastest growth counts extensions that had (\d+)\+ users\. Each board shows its top (\d+)\.$/,
+    (m) => `覆盖整个商店，不只是检查过的词。<b>新上架</b>：新进入商店公开名单的插件；有些是早先做好、现在才列出，所以同时显示上线日期。<b>已下架</b>：从名单里消失的插件；只有扫描读过的才有名字可显示。<b>上涨</b>：最近 ${m[1]} 天内读过的插件，最新用户数与上一次读数的对比。新插件大约每周读一次，其余大约每月一次，所以要比每天涨多少，而不是总共涨多少。“涨得最快”只算原先有 ${m[2]}+ 用户的插件。每张榜显示前 ${m[3]} 个。`],
   [/^users on (\S+)$/, (m) => `${m[1]} 的用户数`],
   [/^in a (week|month) \((\S+) to (\S+)\)$/, (m) => `一${m[1] === "week" ? "周" : "个月"}内（${m[2]} 至 ${m[3]}）`],
   [/^rating from ([\d,.k]+)$/, (m) => `评分，共 ${m[1]} 个`],
