@@ -23,8 +23,9 @@ export const BOARD = {
 export type BoardKind = "new" | "gone" | "rising";
 export type RisingSort = "gain" | "rate";
 
-export interface NewRow { day: string; id: string; name: string; users: number | null; category: string | null; created: string | null }
-export interface GoneRow { day: string; id: string; name: string; users: number | null; category: string | null; created: string | null; updated: string | null }
+/** `read`: the day the user count was read off the store page */
+export interface NewRow { day: string; id: string; name: string; users: number | null; category: string | null; created: string | null; read: string }
+export interface GoneRow { day: string; id: string; name: string; users: number | null; category: string | null; created: string | null; updated: string | null; read: string }
 export interface RisingRow {
   id: string; name: string; created: string | null;
   users: number; day: string;
@@ -56,7 +57,8 @@ export async function newBoard(db: Db, days: number): Promise<Board<NewRow>> {
   const from = shift(latest, 1 - days);
   const [n] = await all<{ n: number }>(db, "SELECT COUNT(*) AS n FROM new_items WHERE day >= ?1", from);
   // the count on the listing page when it joined, or a later one if the scan has read it again
-  const rows = await all<NewRow>(db, `SELECT n.day, n.id, COALESCE(i.name, n.name) AS name, COALESCE(i.users, n.users) AS users, n.category, n.created
+  const rows = await all<NewRow>(db, `SELECT n.day, n.id, COALESCE(i.name, n.name) AS name, COALESCE(i.users, n.users) AS users, n.category, n.created,
+      CASE WHEN i.users IS NOT NULL THEN i.read ELSE n.day END AS read
     FROM new_items n LEFT JOIN items i ON i.id = n.id WHERE n.day >= ?1 ORDER BY users DESC, n.day DESC, n.id LIMIT ${BOARD.rows}`, from);
   return { kind: "new", latest, from, total: n?.n ?? 0, rows };
 }
@@ -68,7 +70,7 @@ export async function goneBoard(db: Db, days: number): Promise<Board<GoneRow>> {
   const from = shift(latest, 1 - days);
   const [n] = await all<{ n: number }>(db, "SELECT COUNT(*) AS n FROM items_gone WHERE day >= ?1", from);
   // read <= day: an extension the scan has read since is listed again
-  const rows = await all<GoneRow>(db, `SELECT g.day, g.id, i.name, i.users, i.category, i.created, i.updated
+  const rows = await all<GoneRow>(db, `SELECT g.day, g.id, i.name, i.users, i.category, i.created, i.updated, i.read
     FROM items_gone g JOIN items i ON i.id = g.id WHERE g.day >= ?1 AND i.read <= g.day ORDER BY i.users DESC, g.day DESC, g.id LIMIT ${BOARD.rows}`, from);
   return { kind: "gone", latest, from, total: n?.n ?? 0, rows };
 }

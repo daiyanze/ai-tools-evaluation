@@ -24,8 +24,8 @@ async function ask<T>(url: string): Promise<T> {
 
 const hitRows = (hits: ItemHit[], { esc, fmt }: Pick<Ctx, "esc" | "fmt">) => hits.map((x) => `<tr><td><a class="t" href="/item?id=${x.id}" translate="no">${esc(x.name)}</a></td>
 <td class="n">${x.users === null ? "" : fmt(x.users)}</td><td class="n">${x.rating && x.ratings ? `${x.rating.toFixed(1)} (${fmt(x.ratings)})` : ""}</td>
-<td translate="no">${esc(x.category ?? "")}</td><td class="mono nw">${x.created ?? ""}</td><td class="mono nw">${x.updated ?? ""}</td></tr>`).join("");
-const HIT_HEAD = `<thead><tr><th>extension</th><th class="n">users</th><th class="n">rating (count)</th><th>category</th><th>launched</th><th>updated</th></tr></thead>`;
+<td translate="no">${esc(x.category ?? "")}</td><td class="mono nw">${x.created ?? ""}</td><td class="mono nw">${x.updated ?? ""}</td><td class="mono nw">${x.read ?? ""}</td></tr>`).join("");
+const HIT_HEAD = `<thead><tr><th>extension</th><th class="n">users</th><th class="n">rating (count)</th><th>category</th><th>launched</th><th>updated</th><th>read on</th></tr></thead>`;
 
 /** /items: type words of a name, an id or a store address. The words live in the address (?q=). */
 export async function itemsPage(c: Ctx) {

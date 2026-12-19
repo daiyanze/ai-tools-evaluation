@@ -31,7 +31,7 @@ export interface ItemRow {
   read: string;
 }
 
-export type ItemHit = Pick<ItemRow, "id" | "name" | "users" | "rating" | "ratings" | "category" | "created" | "updated">;
+export type ItemHit = Pick<ItemRow, "id" | "name" | "users" | "rating" | "ratings" | "category" | "created" | "updated" | "read">;
 
 export interface Reading { day: string; users: number }
 
@@ -72,7 +72,7 @@ export async function ensureTables(db: Db): Promise<void> {
 export const missingTable = (e: unknown) => /no such table/i.test(String((e as Error)?.message ?? e));
 
 const ID = /^[a-p]{32}$/;
-const HIT = "id, name, users, rating, ratings, category, created, updated";
+const HIT = "id, name, users, rating, ratings, category, created, updated, read";
 export const SEARCH_MAX = 30;
 const QUERY_MAX = 80;
 

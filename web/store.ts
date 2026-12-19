@@ -44,11 +44,11 @@ export async function storePage({ app, esc, fmt }: Ctx) {
       return;
     }
     if (kind === "new")
-      out.innerHTML = table(`<th>extension</th><th class="n">users</th><th>category</th><th>launched</th><th>listed</th>`,
-        b.rows.map((x) => `<tr><td>${name(x)}</td><td class="n">${users(x.users)}</td><td translate="no">${esc(x.category ?? "")}</td><td class="mono nw">${x.created ?? ""}</td><td class="mono nw">${x.day}</td></tr>`));
+      out.innerHTML = table(`<th>extension</th><th class="n">users</th><th>category</th><th>launched</th><th>listed</th><th>read on</th>`,
+        b.rows.map((x) => `<tr><td>${name(x)}</td><td class="n">${users(x.users)}</td><td translate="no">${esc(x.category ?? "")}</td><td class="mono nw">${x.created ?? ""}</td><td class="mono nw">${x.day}</td><td class="mono nw">${x.read ?? ""}</td></tr>`));
     else if (kind === "gone")
-      out.innerHTML = table(`<th>extension</th><th class="n">users</th><th>category</th><th>launched</th><th>updated</th><th>missing since</th>`,
-        b.rows.map((x) => `<tr><td>${name(x)}</td><td class="n">${users(x.users)}</td><td translate="no">${esc(x.category ?? "")}</td><td class="mono nw">${x.created ?? ""}</td><td class="mono nw">${x.updated ?? ""}</td><td class="mono nw">${x.day}</td></tr>`));
+      out.innerHTML = table(`<th>extension</th><th class="n">users</th><th>category</th><th>launched</th><th>updated</th><th>read on</th><th>missing since</th>`,
+        b.rows.map((x) => `<tr><td>${name(x)}</td><td class="n">${users(x.users)}</td><td translate="no">${esc(x.category ?? "")}</td><td class="mono nw">${x.created ?? ""}</td><td class="mono nw">${x.updated ?? ""}</td><td class="mono nw">${x.read ?? ""}</td><td class="mono nw">${x.day}</td></tr>`));
     else
       out.innerHTML = table(`<th>extension</th><th class="n">users</th><th class="n">gained</th><th class="n">growth</th><th class="n">a day</th><th>between</th><th>launched</th>`,
         b.rows.map((x) => `<tr><td>${name(x)}</td><td class="n">${users(x.users)}</td><td class="n">+${users(x.gain)}</td><td class="n">${x.before > 0 ? `+${fmt(Math.round((100 * x.gain) / x.before))}%` : ""}</td><td class="n">+${fmt(x.pace)}</td>
