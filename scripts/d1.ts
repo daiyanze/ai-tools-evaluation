@@ -5,14 +5,14 @@
  *   bun run d1 [DATA_DIR] [--day YYYY-MM-DD] [--local]
  *
  * Remote needs CLOUDFLARE_API_TOKEN (with D1 Edit) and CLOUDFLARE_ACCOUNT_ID; the database is created on first use.
- * Tables: days, judged, report, new_items, entrants, gaps, and extra_items, which this script only creates:
+ * Tables: days, judged, scores (status, 0–100 early score and tags of each term), users (an extension's user count, one row each time it changed), report, new_items, entrants, gaps, and extra_items, which this script only creates:
  * another job may fill it and `bun run extra` reads it (see SCHEMA below and src/extra.ts).
  */
 import { mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseCsv } from "../src/csv";
 import { today } from "../src/pipeline";
-import type { DayData } from "../src/types";
+import type { DayData, Evidence, Extra } from "../src/types";
 
 const DB = "nichedawn";
 
@@ -32,6 +32,11 @@ CREATE TABLE IF NOT EXISTS entrants (day TEXT, term TEXT, rank INTEGER, name TEX
 CREATE TABLE IF NOT EXISTS gaps (day TEXT, kind TEXT, term TEXT, id TEXT, name TEXT, users INTEGER, days INTEGER,
   PRIMARY KEY (day, kind, term, id));
 CREATE TABLE IF NOT EXISTS extra_items (day TEXT, term TEXT, source TEXT, items TEXT, PRIMARY KEY (day, term, source));
+CREATE TABLE IF NOT EXISTS scores (day TEXT, term TEXT, status TEXT, early INTEGER, s_early INTEGER, s_growth INTEGER,
+  s_followers INTEGER, tags TEXT, PRIMARY KEY (day, term));
+CREATE TABLE IF NOT EXISTS users (id TEXT, day TEXT, users INTEGER, PRIMARY KEY (id, day));
+CREATE TABLE IF NOT EXISTS users_in (id TEXT PRIMARY KEY, users INTEGER);
+CREATE INDEX IF NOT EXISTS scores_term ON scores (term, day);
 CREATE INDEX IF NOT EXISTS judged_term ON judged (term, day);
 CREATE INDEX IF NOT EXISTS new_items_id ON new_items (id);
 `;
@@ -59,12 +64,17 @@ export async function daySql(dataDir: string, day: string) {
   };
   const m = d.meta;
   const sql = [SCHEMA];
-  for (const t of ["days", "judged", "report", "new_items", "entrants", "gaps"]) sql.push(`DELETE FROM ${t} WHERE day = ${lit(day)};`);
+  for (const t of ["days", "judged", "scores", "report", "new_items", "entrants", "gaps", "users"]) sql.push(`DELETE FROM ${t} WHERE day = ${lit(day)};`);
   sql.push(...inserts("days", ["day", "new", "gone", "ids", "fresh", "checked", "go", "watch", "skip", "top", "prev", "sweep_errors", "check_errors", "cats"],
     [[day, m.new, m.gone, m.ids, m.fresh, m.checked, m.go, m.watch, m.skip, m.top, m.prev, m.sweepErrors, m.checkErrors, JSON.stringify(d.cats)]]));
-  // judged.csv: verdict,score,term,... -> term first in the table
-  sql.push(...inserts("judged", ["day", "verdict", "score", "term", "reasons", "wave_days", "newest_days", "entrants", "leader", "leader_pace",
-    "best_follower_pace", "max_users_relevant", "n_10k_plus"], (await csvRows("judged.csv")).map((r) => [day, ...r.map(num)])));
+  // judged.csv by its header: days judged before 2026-12-19 have no status, early or tags
+  const judgedFile = Bun.file(join(R, "judged.csv"));
+  const [head = [], ...judged] = (await judgedFile.exists()) ? parseCsv(await judgedFile.text()).filter((r) => r.length > 1) : [];
+  const pick = (cols: string[]) => judged.map((r) => [day, ...cols.map((c) => num(r[head.indexOf(c)] ?? ""))]);
+  const JUDGED = ["verdict", "score", "term", "reasons", "wave_days", "newest_days", "entrants", "leader", "leader_pace", "best_follower_pace", "max_users_relevant", "n_10k_plus"];
+  sql.push(...inserts("judged", ["day", ...JUDGED], pick(JUDGED)));
+  const SCORES = ["term", "status", "early", "s_early", "s_growth", "s_followers", "tags"];
+  if (head.includes("status")) sql.push(...inserts("scores", ["day", ...SCORES], pick(SCORES)));
   sql.push(...inserts("report", ["day", "term", "relevant_on_page1", "max_users_relevant", "n_10k_plus", "new_120d", "new_users_total",
     "new_max_users", "newest_age_days", "top_new_examples"], (await csvRows("report.csv")).map((r) => [day, r[0], ...r.slice(1, 8).map(num), r[8]])));
   sql.push(...inserts("new_items", ["day", "id", "name", "users", "rating", "ratings", "category", "created", "site"],
@@ -73,7 +83,37 @@ export async function daySql(dataDir: string, day: string) {
     Object.entries(d.entrants).flatMap(([t, es]) => es.map((e, i) => [day, t, i + 1, e.name, e.users, e.age]))));
   sql.push(...inserts("gaps", ["day", "kind", "term", "id", "name", "users", "days"],
     (d.gaps ?? []).map((g) => [day, g.kind, g.term || "-", g.id, g.name, g.users, g.days])));
+  sql.push(...usersSql(day, await readUsers(dataDir, day)));
   return sql.join("\n");
+}
+
+/** Every user count the scan read that day: new extensions, the extensions counted for a term, and the extra source's. */
+export async function readUsers(dataDir: string, day: string): Promise<Map<string, number>> {
+  const seen = new Map<string, number>();
+  const add = (id: unknown, users: unknown) => {
+    if (typeof id === "string" && /^[a-p]{32}$/.test(id) && typeof users === "number" && Number.isFinite(users)) seen.set(id, Math.round(users));
+  };
+  const json = async <T>(f: string) => ((await Bun.file(f).exists()) ? (JSON.parse(await Bun.file(f).text()) as T) : null);
+  const newFile = Bun.file(join(dataDir, "runs", day, "new.csv"));
+  if (await newFile.exists()) for (const r of parseCsv(await newFile.text()).slice(1)) if (r[2] !== "" && r[2] !== undefined) add(r[0], Number(r[2]));
+  for (const list of Object.values((await json<Extra>(join(dataDir, "extra", `${day}.json`))) ?? {})) for (const it of list) add(it.id, it.users);
+  for (const it of Object.values((await json<Evidence>(join(dataDir, "runs", day, "evidence.json")))?.items ?? {})) add(it.id, it.users);
+  return seen;
+}
+
+/**
+ * SQL that keeps the day's user counts, one row per extension only when the count differs from the last one kept
+ * (most counts do not move from one day to the next, and a row per extension per day would fill the database in a year).
+ */
+export function usersSql(day: string, seen: Map<string, number>): string[] {
+  const d = lit(day);
+  return [
+    "DELETE FROM users_in;",
+    ...inserts("users_in", ["id", "users"], [...seen]),
+    `INSERT INTO users (id, day, users) SELECT i.id, ${d}, i.users FROM users_in i
+  WHERE i.users IS NOT (SELECT u.users FROM users u WHERE u.id = i.id AND u.day < ${d} ORDER BY u.day DESC LIMIT 1);`,
+    "DELETE FROM users_in;",
+  ];
 }
 
 export async function sh(cmd: string[]) {
@@ -119,6 +159,6 @@ if (import.meta.main) {
   await Bun.write(file, await daySql(data, day));
   await d1(local, { file });
   const check = await d1(local, { command:
-    `SELECT (SELECT count(*) FROM judged WHERE day='${day}') AS judged, (SELECT count(*) FROM new_items WHERE day='${day}') AS new_items, (SELECT count(*) FROM days) AS days` });
+    `SELECT (SELECT count(*) FROM judged WHERE day='${day}') AS judged, (SELECT count(*) FROM new_items WHERE day='${day}') AS new_items, (SELECT count(*) FROM scores WHERE day='${day}') AS scores, (SELECT count(*) FROM users WHERE day='${day}') AS users, (SELECT count(*) FROM days) AS days` });
   console.log(`D1 ${local ? "(local)" : ""} ${day}:`, JSON.stringify(JSON.parse(check)[0]?.results?.[0] ?? check));
 }

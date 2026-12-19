@@ -48,3 +48,30 @@ describe("judge", () => {
     expect(judge(term("ornaments", [["A", 0, 1], ["B", 0, 1]])).verdict).toBe("WATCH");
   });
 });
+
+describe("the public reading", () => {
+  test("a skipped term still gets a status, a score and its parts", () => {
+    const r = judge(term("whatsapp audio sticker", [["A", 6000, 17], ["B", 610, 18], ["C", 112, 13]]));
+    expect(r.verdict).toBe("SKIP");
+    expect(r.score).toBe(0);
+    expect(r.status).toBe("Heating");
+    expect(r.early).toBeGreaterThan(0);
+    expect(r.early).toBeGreaterThanOrEqual(r.s_early + r.s_growth + r.s_followers - 1);
+    expect(r.early).toBeLessThanOrEqual(r.s_early + r.s_growth + r.s_followers + 1);
+  });
+  test("statuses", () => {
+    expect(judge(term("x helper", [["A", 800, 2], ["B", 150, 2]])).status).toBe("New");
+    expect(judge(term("x helper", [["A", 50, 2]], 1)).status).toBe("Taken");
+    expect(judge(term("x helper", [])).status).toBe("Dormant");
+    expect(judge(term("bank statement converter", Array.from({ length: 12 }, (_, i) => [`S${i}`, i % 5, 10] as [string, number, number]))).status).toBe("Suspected spam");
+  });
+  test("tags state facts, not verdicts", () => {
+    expect(judge(term("x helper", [["A", 500, 1]])).tags).toBe("no-follower");
+    expect(judge(term("makerworld to qidi", [["A", 500, 1]])).tags).toBe("needs-device|no-follower");
+    expect(judge(term("video downloader", [["A", 500, 1], ["B", 300, 1]])).tags).toBe("restricted|followers-growing");
+    expect(judge(term("x helper", [["A", 500, 3], ["B", 2, 3]], 0, () => "one.example")).tags).toBe("single-publisher|followers-stuck");
+  });
+  test("no personal rule: a usage meter is judged like any other term", () => {
+    expect(judge(term("codex usage meter", [["A", 800, 2], ["B", 150, 2]])).verdict).toBe("GO");
+  });
+});

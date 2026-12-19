@@ -69,4 +69,3 @@ export const OFF_LIMITS = ["download", "downloader", "drm", "audible", "vpn", "p
   "cheat", "bot for", "scraper", "export followers", "bulk unfollow", "auto like", "auto follow"];
 export const NEEDS_DEVICE = ["printer", "3d print", "makerworld", "bambu", "snapmaker", "anycubic", "creality", "flashforge",
   "elegoo", "qidi", "sovol", "smart tv", "router", "camera", "obd", "garmin", "fitbit"];
-export const REJECTED_BY_OWNER = ["usage meter", "usage tracker", "token counter", "dots usage", "duet usage"];

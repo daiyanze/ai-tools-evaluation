@@ -14,8 +14,9 @@
  * - Some categories are off-limits: downloaders, DRM, social exports (terms of service risk), VPN/ad block.
  * - Things the owner cannot test (hardware, a specific printer) need a human decision.
  */
-import { JUDGE as J, NEEDS_DEVICE, OFF_LIMITS, REJECTED_BY_OWNER } from "./config";
+import { JUDGE as J, NEEDS_DEVICE, OFF_LIMITS } from "./config";
 import { entrants } from "./check";
+import { earlyParts, earlyScore, statusOf, tagsOf } from "./score";
 import type { Row, Stat, Verdict, VerdictKind } from "./types";
 
 const pace = (r: Row) => r.users / Math.max(r.age ?? 0, 1);
@@ -40,11 +41,18 @@ export function judge(s: Stat): Verdict {
   const total = users.reduce((a, b) => a + b, 0);
   const reasons: string[] = [];
 
+  const parts = earlyParts(waveDays, lpace, fpace, ents.length);
   const out = (verdict: VerdictKind, score: number): Verdict => ({
     verdict,
     score: r1(score),
     term: q,
     reasons: reasons.join("; "),
+    status: statusOf({ big: s.big_rel, reasons: reasons.join("; "), entrants: ents.length, age: waveDays, pace: lpace }),
+    early: earlyScore(waveDays, lpace, fpace, ents.length),
+    s_early: parts.early,
+    s_growth: parts.growth,
+    s_followers: parts.followers,
+    tags: tagsOf({ term: q, entrants: ents.length, publishers: new Set(ents.map((r) => r.site || r.name)).size, followerPace: fpace }).join("|"),
     wave_days: waveDays,
     newest_days: newest,
     entrants: ents.length,
@@ -126,11 +134,6 @@ export function judge(s: Stat): Verdict {
     verdict = "WATCH";
     reasons.push("needs a device to test: " + hit.join(", "));
   }
-  hit = has(q, REJECTED_BY_OWNER);
-  if (hit.length && verdict === "GO") {
-    verdict = "WATCH";
-    reasons.push("owner passed on this kind before: " + hit.join(", "));
-  }
   return out(verdict, score);
 }
 
@@ -141,4 +144,5 @@ export function judgeAll(page1: Stat[]): Verdict[] {
 }
 
 export const COLS: (keyof Verdict)[] = ["verdict", "score", "term", "reasons", "wave_days", "newest_days", "entrants",
-  "leader", "leader_pace", "best_follower_pace", "max_users_relevant", "n_10k_plus"];
+  "leader", "leader_pace", "best_follower_pace", "max_users_relevant", "n_10k_plus",
+  "status", "early", "s_early", "s_growth", "s_followers", "tags"];
