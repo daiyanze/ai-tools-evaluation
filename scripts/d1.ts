@@ -5,11 +5,14 @@
  *   bun run d1 [DATA_DIR] [--day YYYY-MM-DD] [--local]
  *
  * Remote needs CLOUDFLARE_API_TOKEN (with D1 Edit) and CLOUDFLARE_ACCOUNT_ID; the database is created on first use.
+ * It also keeps the store-wide tables current: items (one row per extension: the day's new extensions and the ones the
+ * rolling re-read got), items_gone (the ids that left the sitemap, with the day), and users.
  * Tables: days, judged, scores (status, 0–100 early score and tags of each term), users (an extension's user count, one row each time it changed), report, new_items, entrants, gaps, and extra_items, which this script only creates:
  * another job may fill it and `bun run extra` reads it (see SCHEMA below and src/extra.ts).
  */
 import { mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { COLS as ITEM_COLS, ITEMS_SCHEMA, upsertSql } from "../src/backfill";
 import { parseCsv } from "../src/csv";
 import { today } from "../src/pipeline";
 import type { DayData, Evidence, Extra } from "../src/types";
@@ -84,6 +87,14 @@ export async function daySql(dataDir: string, day: string) {
   sql.push(...inserts("gaps", ["day", "kind", "term", "id", "name", "users", "days"],
     (d.gaps ?? []).map((g) => [day, g.kind, g.term || "-", g.id, g.name, g.users, g.days])));
   sql.push(...usersSql(day, await readUsers(dataDir, day)));
+  // the store-wide tables: new extensions (new.csv has no update date, publisher or summary), then the re-read ones
+  sql.push(ITEMS_SCHEMA);
+  const blank = (r: string[]) => [r[0], r[1], num(r[2]), num(r[3]), num(r[4]), r[5], r[6], "", r[7], "", "", day];
+  sql.push(...upsertSql((await csvRows("new.csv")).map(blank)));
+  sql.push(...upsertSql((await csvRows("refresh.csv")).filter((r) => r.length >= ITEM_COLS.length).map((r) => r.map((v, i) => (i >= 2 && i <= 4 ? num(v) : v)))));
+  const goneFile = Bun.file(join(R, "gone.txt"));
+  const gone = (await goneFile.exists()) ? (await goneFile.text()).split("\n").filter((i) => /^[a-p]{32}$/.test(i)) : [];
+  for (let i = 0; i < gone.length; i += 200) sql.push(`INSERT OR REPLACE INTO items_gone (id, day) VALUES ${gone.slice(i, i + 200).map((g) => `('${g}',${lit(day)})`).join(",")};`);
   return sql.join("\n");
 }
 
@@ -96,6 +107,8 @@ export async function readUsers(dataDir: string, day: string): Promise<Map<strin
   const json = async <T>(f: string) => ((await Bun.file(f).exists()) ? (JSON.parse(await Bun.file(f).text()) as T) : null);
   const newFile = Bun.file(join(dataDir, "runs", day, "new.csv"));
   if (await newFile.exists()) for (const r of parseCsv(await newFile.text()).slice(1)) if (r[2] !== "" && r[2] !== undefined) add(r[0], Number(r[2]));
+  const refreshFile = Bun.file(join(dataDir, "runs", day, "refresh.csv"));
+  if (await refreshFile.exists()) for (const r of parseCsv(await refreshFile.text()).slice(1)) if (r[2] !== "" && r[2] !== undefined) add(r[0], Number(r[2]));
   for (const list of Object.values((await json<Extra>(join(dataDir, "extra", `${day}.json`))) ?? {})) for (const it of list) add(it.id, it.users);
   for (const it of Object.values((await json<Evidence>(join(dataDir, "runs", day, "evidence.json")))?.items ?? {})) add(it.id, it.users);
   return seen;

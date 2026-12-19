@@ -30,6 +30,13 @@ export const SCAN = {
   trendDays: 100, // history kept per term; must cover the last RECORD checkpoint
 };
 
+/**
+ * The rolling re-read (see refresh.ts): every extension once per cycleDays, the ones launched within
+ * recentDays once per recentCycleDays. Bounded so it can never cost the day its results: at most max pages
+ * and maxMinutes, two tries a page, and it stops when a batch mostly fails.
+ */
+export const REFRESH = { cycleDays: 30, recentCycleDays: 7, recentDays: 90, max: 25_000, maxMinutes: 45, tries: 2 };
+
 /** Verdict thresholds (see judge.ts for where each one comes from). */
 export const JUDGE = {
   takenUsers: 10000,

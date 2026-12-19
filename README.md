@@ -169,6 +169,8 @@ bun run backfill:import [OUT_DIR] [DATA_DIR] [--local] [--no-d1] [--no-data]
 
 `backfill` can be stopped with Ctrl-C and run again: it goes on where it stopped, and tries failed pages again. Each page read is one line in `OUT_DIR/items.jsonl`; ids the store no longer shows go to `OUT_DIR/gone.txt`. It stops by itself after 40 failed pages in a row. `backfill:import` writes `DATA_DIR/backfill/items-<a..p>.csv` (commit and push the data repository yourself) and fills the D1 tables `items` and `users`; it needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` unless `--local` or `--no-d1` is given. Both keep the newer reading of an extension, so importing twice is safe.
 
+After the backfill, the daily scan keeps the store-wide data current by itself: once the day's results are written it reads again a thirtieth of the store (`REFRESH.cycleDays`), and a seventh of the extensions launched in the last 90 days, chosen from the id so no ledger is needed. That is about 14,000 pages and 25 minutes a day. It is bounded (`REFRESH.maxMinutes`, two tries a page, and it stops when a batch mostly fails), so it cannot cost the day its results.
+
 To preview with real data, clone the data repository and point `DATA_DIR` at it.
 
 ### Tests
@@ -232,9 +234,10 @@ CI ([`ci.yml`](.github/workflows/ci.yml)) runs the typecheck, the tests and the 
 | `runs/<day>/` | `evidence.json` (the extensions found for each term), `report.csv`, `judged.csv`, `new.csv` (every new extension with details), `summary.md`, `new.txt`, `gaps.json` (openings), `briefs.json`, `day.json` | 30 days |
 | `extra/<day>.json` | optional extra evidence, `{ "<term>": [Item, ...] }` | as written |
 | `index/days.json`, `index/terms.json`, `index/wins.json` | what the overview, trends and Wins pages read | 90 days |
+| `runs/<day>/refresh.csv`, `gone.txt` | the extensions the rolling re-read got that day (the backfill's columns), and the ids that left the sitemap | 30 days |
 | `backfill/items-<a..p>.csv` | every extension read by `bun run backfill`: name, users, rating, category, created, updated, site, publisher id, the one-line summary, day read | until the next backfill |
 
-D1 tables: `days`, `judged`, `report`, `new_items`, `entrants`, `gaps`, `extra_items` for the extra data source, and `items` (one row per extension, filled by the backfill).
+D1 tables: `days`, `judged`, `report`, `new_items`, `entrants`, `gaps`, `extra_items` for the extra data source, `items` (one row per extension: filled by the backfill, then kept current by each day's new extensions and re-reads), `items_gone` (ids that left the store, with the day), and `users` (an extension's user count, one row each time it changed).
 
 ### Extra data source
 
