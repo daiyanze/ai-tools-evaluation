@@ -9,7 +9,6 @@ import { bindBrief, briefHtml } from "./brief";
 import type { Ctx } from "./terms";
 
 const q = encodeURIComponent;
-const storePage = (id: string) => `https://chromewebstore.google.com/detail/x/${id}`;
 const chip = (cls: string, label: string) => `<span class="chipst ${cls}"><i></i>${label}</span>`;
 const GAP_LABEL: Record<Gap["kind"], [string, string]> = { delisted: ["s-new", "Delisted"], stale: ["s-heating", "Stale leader"], low_rating: ["s-crowded", "Low-rated leader"] };
 
@@ -18,7 +17,7 @@ export function gapsBlock(d: DayData, { esc, fmt }: Pick<Ctx, "esc" | "fmt">): s
   const gaps = d.gaps ?? [];
   if (!gaps.length) return "";
   const rows = gaps.map((g) => `<tr><td>${chip(...GAP_LABEL[g.kind])}</td><td>${g.term ? `<a class="t" href="/term?t=${q(g.term)}">${esc(g.term)}</a>` : "<span class='meta'>no checked term</span>"}</td>
-<td><a href="${storePage(g.id)}">${esc(g.name)}</a></td><td class="n">${fmt(g.users)}</td><td>${g.kind === "stale" ? `no update for ${fmt(g.days)} days` : g.kind === "low_rating" ? `rated ${g.rating} from ${fmt(g.ratings)} ratings` : "left the store since the last snapshot"}</td></tr>`);
+<td><a href="/item?id=${g.id}">${esc(g.name)}</a></td><td class="n">${fmt(g.users)}</td><td>${g.kind === "stale" ? `no update for ${fmt(g.days)} days` : g.kind === "low_rating" ? `rated ${g.rating} from ${fmt(g.ratings)} ratings` : "left the store since the last snapshot"}</td></tr>`);
   return `<h2>Openings</h2>
 <p class="sub" title="The biggest extension of a term left the store, has had no update for a year, or is rated under 3.5. Only extensions the scan has read can show up here."><a href="/data/runs/${d.day}/gaps.json">gaps.json</a></p>
 <div class="card scroll"><table><thead><tr><th>signal</th><th>term</th><th>extension</th><th class="n">users</th><th>what happened</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>`;

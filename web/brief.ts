@@ -36,7 +36,7 @@ export function planHtml(b: Brief, { esc, fmt }: H): string {
 export function briefHtml(b: Brief, { esc, fmt }: H, payoff?: Payoff | null): string {
   const ev = evidenceOfBrief(b), r = reading(ev);
   const when = b.entrants ? `First launch ${fmt(b.wave_days)} day(s) ago · ${fmt(b.entrants)} in the last 120 days` : "No new extension uses this term yet";
-  const rows = b.rivals.map((r, i) => `<tr><td>${i ? "" : "<b>"}<a href="${storePage(r.id)}">${esc(r.name)}</a>${i ? "" : "</b>"}${r.publisher_id ? `<br><a class="meta" href="/dev?id=${q(r.publisher_id)}">${esc(r.publisher || "publisher")}</a>` : ""}</td>
+  const rows = b.rivals.map((r, i) => `<tr><td>${i ? "" : "<b>"}<a href="/item?id=${r.id}">${esc(r.name)}</a>${i ? "" : "</b>"}${r.publisher_id ? `<br><a class="meta" href="/dev?id=${q(r.publisher_id)}">${esc(r.publisher || "publisher")}</a>` : ""}</td>
 <td class="n">${fmt(r.users)}</td><td class="n">${r.age ?? ""}</td><td class="n">${r.rating !== null && (r.ratings ?? 0) > 0 ? `${r.rating.toFixed(1)} (${fmt(r.ratings)})` : ""}</td><td class="n">${r.updated_days ?? ""}</td></tr>`);
   return `<div class="card lead term" title="${esc(b.reasons)}"><div class="leadhead">${callHtml(r)}<p class="why">${esc(r.why)}</p>
 <span class="meta"><a href="https://chromewebstore.google.com/search/${q(b.term)}">store search</a> · <a href="/trends?t=${q(b.term)}">trend</a></span></div>
