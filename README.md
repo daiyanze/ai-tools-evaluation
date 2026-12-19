@@ -218,6 +218,7 @@ CI ([`ci.yml`](.github/workflows/ci.yml)) runs the typecheck, the tests and the 
 │   ├── items.ts          extensions by name or id, from D1
 │   ├── boards.ts         new, gone and rising extensions of the whole store, from D1
 │   ├── mcp.ts            the MCP endpoint
+│   ├── limit.ts          per-visitor limits on the API paths
 │   ├── health.ts         sentinels and the day's health (is the scan to be trusted?)
 │   ├── watch.ts          the Worker's daily check that the scan arrived
 │   ├── config.ts         watch terms, User-Agent and every threshold
@@ -345,6 +346,8 @@ Everything tunable lives in [`src/config.ts`](src/config.ts).
 | `BUILT` | extensions built from a term found here, followed on the Wins page |
 | `GAP`, `DEVS`, `CHECK` | thresholds for openings and bulk publishers; limits of the instant check |
 | `OFF_LIMITS`, `NEEDS_DEVICE` | categories that are always skipped, or capped at WATCH |
+
+The API paths are limited per visitor by the `ratelimits` bindings in [`wrangler.jsonc`](wrangler.jsonc): 10 instant checks a minute, and 60 requests a minute for the extension lookups, the boards and MCP together ([`src/limit.ts`](src/limit.ts)). Over the limit the Worker answers 429. The counts are per Cloudflare location, so they are approximate.
 
 ### Secrets
 

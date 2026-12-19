@@ -18,6 +18,14 @@
   // The extension pages read the scan's database (src/items.ts). No id here: wrangler finds the database by its name
   // when it deploys, and `bun run d1` creates it on the first scan.
   "d1_databases": [{ "binding": "DB", "database_name": "nichedawn" }],
+  // Per-visitor limits on the answers that cost something (src/limit.ts). Counted per Cloudflare location, so they
+  // are approximate: enough to stop one client from hammering the database or the store through us.
+  "ratelimits": [
+    // the instant check: a term nobody asked today reads up to 60 store pages
+    { "name": "LIMIT_CHECK", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
+    // extension lookups, the boards and MCP calls (D1 queries)
+    { "name": "LIMIT_API", "namespace_id": "1002", "simple": { "limit": 60, "period": 60 } }
+  ],
   // 09:30 JST, three hours after the scan starts: the Worker checks that today's results are in D1 and
   // says so when they are not (src/watch.ts)
   "triggers": { "crons": ["30 0 * * *"] },
